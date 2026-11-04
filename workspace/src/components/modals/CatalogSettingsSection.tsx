@@ -25,7 +25,7 @@ interface CatalogConfig {
   authType?: 'none' | 'basic' | 'oauth2';
   username?: string;
   hasSecret?: boolean;
-  /** The public demo server searched until an admin gives their own URL */
+  /** The public server searched until an admin gives their own URL */
   demoUrl?: string;
   timeout: number;
   maxResults: number;
@@ -189,7 +189,7 @@ function CatalogForm({ initial, onSaved }: { initial: CatalogConfig; onSaved: (c
             className="w-full bg-transparent py-2 outline-none text-xs font-mono" />
         </div>
         {form.demoUrl && form.baseUrl.trim().replace(/\/+$/, '') === form.demoUrl && (
-          <span className="block text-[11px] text-amber-400">Public demo server with sample records (slow). Replace it with your library&apos;s URL.</span>
+          <span className="block text-[11px] text-amber-400">A public server for trying it out, not your library. Replace it with your library&apos;s URL.</span>
         )}
       </label>
 

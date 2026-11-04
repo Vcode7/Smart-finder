@@ -362,6 +362,6 @@ def test_image_upload_searches_catalogs_with_its_text(admin_client, monkeypatch)
 
 def test_a_new_install_searches_the_public_demos():
     from app.search.catalogs import registry
-    assert registry.DEFAULTS["koha"]["baseUrl"] == registry.DEMO_URLS["koha"] == "https://demo.kohacatalog.com"
+    assert registry.DEFAULTS["koha"]["baseUrl"] == registry.DEMO_URLS["koha"] == "https://catalogue.bulac.fr"
     assert registry.DEFAULTS["dspace"]["baseUrl"] == "https://demo.dspace.org/server"
     assert all(d["enabled"] and d["timeout"] >= 30 for d in registry.DEFAULTS.values())

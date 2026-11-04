@@ -33,9 +33,10 @@ ALL_SOURCES = ("local",) + SOURCES
 LABELS = {"local": "Local Files", "koha": "Koha Catalog", "dspace": "DSpace Repository"}
 _NAMES = {"koha": "Koha", "dspace": "DSpace"}
 
-# Until an admin saves their own, the public demo servers of both projects are searched, so a
+# Until an admin saves their own, public servers are searched (Koha: BULAC, the Paris library of
+# languages and civilisations, a large open catalogue; DSpace: the project demo), so a
 # new install shows catalog results without setup. They are slow (10–25 s), hence the timeout.
-DEMO_URLS = {"koha": "https://demo.kohacatalog.com", "dspace": "https://demo.dspace.org/server"}
+DEMO_URLS = {"koha": "https://catalogue.bulac.fr", "dspace": "https://demo.dspace.org/server"}
 DEFAULTS: Dict[str, Dict[str, Any]] = {
     "koha": {"enabled": True, "baseUrl": DEMO_URLS["koha"], "apiUrl": "", "authType": "none", "username": "",
              "secret": "", "timeout": 30, "maxResults": 25},
