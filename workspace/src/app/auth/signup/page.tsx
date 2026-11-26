@@ -10,6 +10,7 @@ import { useAuthStore, type AuthUser } from '@/store/auth';
 import { useUIStore } from '@/store/ui';
 import { toast } from 'sonner';
 import { apiErrorMessage, readJson } from '@/lib/utils/api';
+import { withBase } from '@/lib/base-path';
 
 const REQUIREMENTS = [
   { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
@@ -104,7 +105,7 @@ export default function SignupPage() {
             style={{ background: '#fff', border: '1px solid var(--border)', boxShadow: 'var(--shadow-md)' }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/gov/logo.jpg" alt="UPSC" className="h-full w-auto" style={{ mixBlendMode: 'multiply' }} />
+            <img src={withBase('/gov/logo.jpg')} alt="UPSC" className="h-full w-auto" style={{ mixBlendMode: 'multiply' }} />
           </motion.div>
           <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
             Create your account

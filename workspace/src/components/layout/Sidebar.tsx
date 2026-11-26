@@ -17,6 +17,7 @@ import { useUIStore } from '@/store/ui';
 import { SettingsModal } from '@/components/modals/SettingsModal';
 import { toast } from 'sonner';
 import { formatDistanceToNow } from '@/lib/utils/date';
+import { withBase } from '@/lib/base-path';
 
 const DESKTOP_QUERY = '(min-width: 768px)';
 
@@ -495,7 +496,7 @@ function Logo() {
     <div className="w-9 h-9 rounded-md flex items-center justify-center flex-shrink-0 overflow-hidden"
       style={{ background: '#fff', border: '1px solid var(--border)' }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/gov/logo.jpg" alt="UPSC" className="h-full w-auto" style={{ mixBlendMode: 'multiply' }} />
+      <img src={withBase('/gov/logo.jpg')} alt="UPSC" className="h-full w-auto" style={{ mixBlendMode: 'multiply' }} />
     </div>
   );
 }

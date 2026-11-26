@@ -9,6 +9,7 @@ import {
   PanelLeft, PanelLeftClose, Zap, Share2
 } from 'lucide-react';
 import type { ResearchSession } from '@/types/research';
+import { withBase } from '@/lib/base-path';
 
 interface TopBarProps {
   session: ResearchSession | null;
@@ -52,7 +53,7 @@ export function TopBar({ session }: TopBarProps) {
         {session && (
           <div className="flex items-center gap-2 min-w-0 pr-4">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/gov/logo.jpg" alt="UPSC" className="h-6 w-auto flex-shrink-0 rounded-sm" style={{ mixBlendMode: 'multiply' }} />
+            <img src={withBase('/gov/logo.jpg')} alt="UPSC" className="h-6 w-auto flex-shrink-0 rounded-sm" style={{ mixBlendMode: 'multiply' }} />
 
             <div className="min-w-0">
               <h1 className="text-xs sm:text-sm font-semibold truncate leading-tight" style={{ color: 'var(--text-primary)' }}>

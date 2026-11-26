@@ -9,6 +9,7 @@ import { Mail, Lock, ArrowRight, Eye, EyeOff, Zap, Shield } from 'lucide-react';
 import { useAuthStore, type AuthUser } from '@/store/auth';
 import { toast } from 'sonner';
 import { apiErrorMessage, readJson } from '@/lib/utils/api';
+import { withBase } from '@/lib/base-path';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -83,7 +84,7 @@ export default function LoginPage() {
       <header className="relative z-10 flex items-center gap-4 px-5 sm:px-10 py-3"
         style={{ background: '#fff', borderBottom: '3px solid #7b1e1e' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/gov/logo.jpg" alt="UPSC emblem" className="h-16 w-auto" style={{ mixBlendMode: 'multiply', filter: 'brightness(1.1) contrast(1.15)' }} />
+        <img src={withBase('/gov/logo.jpg')} alt="UPSC emblem" className="h-16 w-auto" style={{ mixBlendMode: 'multiply', filter: 'brightness(1.1) contrast(1.15)' }} />
         <div className="leading-tight">
           <p className="text-sm font-semibold" style={{ color: '#7b1e1e' }}>संघ लोक सेवा आयोग</p>
           <p className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: '#7b1e1e' }}>Union Public Service Commission</p>
@@ -96,7 +97,7 @@ export default function LoginPage() {
         {/* Prime Minister */}
         <figure className="hidden lg:flex flex-col items-center justify-self-end">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/gov/pm.jpg" alt="Hon'ble Prime Minister" className="h-[26rem] w-auto object-cover"
+          <img src={withBase('/gov/pm.jpg')} alt="Hon'ble Prime Minister" className="h-[26rem] w-auto object-cover"
             style={{ ...fade('left'), mixBlendMode: 'multiply' }} />
           <figcaption className="-mt-6 text-center relative">
             <p className="text-sm font-bold" style={{ color: '#7b1e1e' }}>माननीय प्रधानमंत्री</p>
@@ -263,7 +264,7 @@ export default function LoginPage() {
         {/* Chairman */}
         <figure className="hidden lg:flex flex-col items-center justify-self-start">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/gov/chairman.jpg" alt="Chairman, UPSC" className="h-[26rem] w-auto object-cover"
+          <img src={withBase('/gov/chairman.jpg')} alt="Chairman, UPSC" className="h-[26rem] w-auto object-cover"
             style={fade('right')} />
           <figcaption className="-mt-6 text-center relative">
             <p className="text-sm font-bold" style={{ color: '#7b1e1e' }}>अध्यक्ष, संघ लोक सेवा आयोग</p>
