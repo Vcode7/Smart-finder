@@ -190,7 +190,7 @@ export default function LibrariesPage() {
           <header className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl flex items-center justify-center"
-                style={{ background: 'linear-gradient(135deg, #6366f1 0%, #06b6d4 100%)' }}>
+                style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #1e3a8a 100%)' }}>
                 <LibraryIcon className="w-5 h-5 text-white" />
               </div>
               <div>
@@ -208,7 +208,7 @@ export default function LibrariesPage() {
                   onClick={() => (local ? pickNative('folder') : setBrowser('folder'))}
                   disabled={busy}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
-                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                  style={{ background: 'linear-gradient(135deg, #7b1e1e, #e8790c)' }}
                 >
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <FolderPlus className="w-4 h-4" />}
                   Add folder
@@ -353,7 +353,7 @@ function IndexingBanner({ status, isAdmin, onTogglePause }: {
           <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--bg-active)' }}>
             <motion.div
               className="h-full rounded-full"
-              style={{ background: 'linear-gradient(90deg, #6366f1, #06b6d4)' }}
+              style={{ background: 'linear-gradient(90deg, #7b1e1e, #1e3a8a)' }}
               animate={{ width: pct !== null ? `${pct}%` : '35%' }}
               transition={{ duration: 0.4 }}
             />

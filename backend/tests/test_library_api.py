@@ -219,3 +219,62 @@ def test_folder_browser(admin_client, folder):
     assert names == ["trips", "notes.txt"]          # folders first; .smartfind never shown
     assert listing["parent"] == str(folder.resolve().parent)
     assert c.get("/api/system/fs", params={"path": str(folder / "nope")}).status_code == 404
+
+
+def test_download_from_link(admin_client, monkeypatch, tmp_path):
+    """Direct file, web page and a failing link, served by a throwaway local server."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from app.library import link_download
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            if self.path == "/notes.txt":
+                body, ctype = b"Quarterly mango harvest report", "text/plain"
+            elif self.path == "/article":
+                body = b"<html><head><title>Mango News</title></head><body><p>Mangoes ripen.</p></body></html>"
+                ctype = "text/html"
+            else:
+                self.send_response(404)
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    monkeypatch.setattr(link_download, "_check_host", lambda host: None)   # loopback is blocked in production
+
+    def run(url):
+        res = admin_client.post("/api/uploads/link", json={"url": url})
+        assert res.status_code == 200, res.text
+        job_id = res.json()["id"]
+        return _wait(lambda: (lambda j: j if j["state"] != "running" else None)(
+            admin_client.get(f"/api/uploads/link/{job_id}").json()), timeout=120)
+
+    try:
+        ok = run(f"{base}/notes.txt")
+        assert ok["state"] in ("queued", "saved"), ok
+        assert ok["result"]["fileName"] == "notes.txt"
+
+        page = run(f"{base}/article")
+        assert page["state"] in ("queued", "saved"), page
+        assert page["result"]["fileName"].startswith("Mango News.")
+
+        bad = run(f"{base}/missing")
+        assert bad["state"] == "error" and "404" in bad["error"] and bad["url"].endswith("/missing")
+
+        from app.library.manager import get_library_manager
+        lib = get_library_manager().require("uploads")
+        row = lib.db.one("SELECT origin, meta_json FROM sources WHERE id = ?", (ok["result"]["sourceId"],))
+        assert row["origin"] == "link" and '"sourceUrl"' in row["meta_json"]
+    finally:
+        server.shutdown()
+    assert admin_client.post("/api/uploads/link", json={"url": "ftp://x/y"}).status_code == 400

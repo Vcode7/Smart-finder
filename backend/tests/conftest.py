@@ -125,6 +125,8 @@ def tmp_db(tmp_path, monkeypatch):
 
     from app.database.session import run_migrations
     run_migrations()
+    from app.search import model_memory
+    model_memory.reset_cache()      # its settings were read from another test's database
     return db_path
 
 

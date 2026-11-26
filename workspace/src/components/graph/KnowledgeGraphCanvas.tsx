@@ -29,10 +29,10 @@ interface Props {
 }
 
 const NODE_COLORS: Record<string, { bg: string; text: string; ring: string }> = {
-  topic: { bg: '#4f46e5', text: '#6366f1', ring: 'rgba(99, 102, 241, 0.25)' },
+  topic: { bg: '#5c1414', text: '#7b1e1e', ring: 'rgba(123,30,30, 0.25)' },
   person: { bg: '#e11d48', text: '#f43f5e', ring: 'rgba(244, 63, 94, 0.25)' },
   organization: { bg: '#d97706', text: '#f59e0b', ring: 'rgba(245, 158, 11, 0.25)' },
-  source: { bg: '#0891b2', text: '#06b6d4', ring: 'rgba(6, 182, 212, 0.25)' },
+  source: { bg: '#0891b2', text: '#1e3a8a', ring: 'rgba(30,58,138, 0.25)' },
   concept: { bg: '#059669', text: '#10b981', ring: 'rgba(16, 185, 129, 0.25)' },
 };
 

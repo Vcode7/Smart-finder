@@ -2,9 +2,27 @@
 // src/components/library/UploadPanel.tsx — drag-and-drop / folder uploads through the chunked uploader
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FileUp, FolderUp, Pause, Play, Upload, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileUp, FolderUp, Link2, Loader2, Pause, Play, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { filesFromDataTransfer, getUploader, type UploadItem } from '@/lib/upload/chunked-uploader';
+import { apiErrorMessage, readJson } from '@/lib/utils/api';
+
+interface LinkJob {
+  id: string;
+  url: string;
+  host: string;
+  state: 'running' | 'queued' | 'saved' | 'exists' | 'error';
+  stage: string;
+  progress: number | null;
+  type: string | null;
+  error: string | null;
+  result: { relPath?: string; libraryName?: string; fileName?: string; kind?: string; note?: string } | null;
+}
+
+const LINK_TYPE_LABEL: Record<string, string> = {
+  video: 'Video', page: 'Web page', document: 'Document', image: 'Image', audio: 'Audio',
+  'article-pdf': 'Article PDF', 'page-pdf': 'Page saved as PDF', 'page-html': 'Page saved as HTML',
+};
 
 export interface UploadTarget {
   id: string;
@@ -35,7 +53,57 @@ export function UploadPanel({ targets = [] }: { targets?: UploadTarget[] }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
 
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkJobs, setLinkJobs] = useState<LinkJob[]>([]);
+
   useEffect(() => uploader.subscribe(setItems), [uploader]);
+
+  // Poll running link downloads
+  const running = linkJobs.filter((j) => j.state === 'running').map((j) => j.id).join(',');
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(async () => {
+      for (const id of running.split(',')) {
+        try {
+          const res = await fetch(`/api/uploads/link/${id}`);
+          const data = await readJson<LinkJob>(res);
+          if (!res.ok || !data) {
+            const msg = apiErrorMessage(data, 'Lost track of this download');
+            setLinkJobs((js) => js.map((j) => j.id === id ? { ...j, state: 'error', error: msg } : j));
+            continue;
+          }
+          setLinkJobs((js) => js.map((j) => j.id === id ? data : j));
+          if (data.state === 'queued' || data.state === 'saved') toast.success(`Downloaded ${data.result?.fileName ?? data.host}`);
+        } catch { /* transient network error: try again on the next tick */ }
+      }
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [running]);
+
+  const submitLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const url = linkUrl.trim();
+    if (!url || linkBusy) return;
+    setLinkBusy(true);
+    try {
+      const res = await fetch('/api/uploads/link', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, libraryId: target === 'uploads' ? undefined : target }),
+      });
+      const data = await readJson<LinkJob>(res);
+      if (!res.ok || !data) {
+        toast.error(apiErrorMessage(data, `Could not start the download (${res.status})`));
+        return;
+      }
+      setLinkJobs((js) => [data, ...js]);
+      setLinkUrl('');
+    } catch {
+      toast.error('Could not reach the server');
+    } finally {
+      setLinkBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (folderInput.current) folderInput.current.setAttribute('webkitdirectory', '');
@@ -118,6 +186,34 @@ export function UploadPanel({ targets = [] }: { targets?: UploadTarget[] }) {
         <input ref={folderInput} type="file" multiple hidden onChange={(e) => onInput(e, true)} />
       </div>
 
+      <form onSubmit={submitLink} className="space-y-2">
+        <label className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+          <Link2 className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} /> Or download from a link
+        </label>
+        <div className="flex gap-2">
+          <input value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} inputMode="url"
+            placeholder="News article, YouTube video, or a direct PDF / image / document link"
+            aria-label="Link to download"
+            className="flex-1 min-w-0 px-3 py-2 rounded-lg text-xs outline-none"
+            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }} />
+          <button type="submit" disabled={!linkUrl.trim() || linkBusy}
+            className="px-3 py-2 rounded-lg text-xs font-medium disabled:opacity-50"
+            style={{ background: 'var(--accent)', color: '#fff' }}>
+            {linkBusy ? 'Starting…' : 'Download'}
+          </button>
+        </div>
+        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          Articles are saved as PDF, videos as MP4. Files are added to the library marked “Downloaded from link”.
+        </p>
+        {linkJobs.length > 0 && (
+          <div className="space-y-1.5">
+            {linkJobs.map((j) => (
+              <LinkRow key={j.id} job={j} onDismiss={() => setLinkJobs((js) => js.filter((x) => x.id !== j.id))} />
+            ))}
+          </div>
+        )}
+      </form>
+
       {items.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -134,6 +230,54 @@ export function UploadPanel({ targets = [] }: { targets?: UploadTarget[] }) {
         </div>
       )}
     </section>
+  );
+}
+
+function LinkRow({ job, onDismiss }: { job: LinkJob; onDismiss: () => void }) {
+  const failed = job.state === 'error';
+  const running = job.state === 'running';
+  const kind = job.result?.kind ? LINK_TYPE_LABEL[job.result.kind] ?? job.result.kind
+    : job.type ? LINK_TYPE_LABEL[job.type] ?? job.type : null;
+  const pct = job.progress != null ? Math.round(job.progress * 100) : null;
+  return (
+    <div className="px-3 py-2 rounded-xl text-xs space-y-1"
+      style={{ background: 'var(--bg-surface)', border: `1px solid ${failed ? 'var(--error)' : 'var(--border-subtle)'}` }}>
+      <div className="flex items-center gap-2">
+        {running ? <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" style={{ color: 'var(--accent)' }} />
+          : failed ? <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--error)' }} />
+          : <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--success)' }} />}
+        <span className="flex-1 truncate" style={{ color: 'var(--text-primary)' }} title={job.url}>
+          {job.result?.fileName ?? job.url}
+        </span>
+        {kind && <span className="flex-shrink-0" style={{ color: 'var(--text-muted)' }}>{kind}</span>}
+        <span className="flex-shrink-0" style={{ color: failed ? 'var(--error)' : running ? 'var(--text-secondary)' : 'var(--success)' }}>
+          {running ? `${job.stage}${pct != null ? ` ${pct}%` : '…'}`
+            : failed ? 'Failed'
+            : job.state === 'exists' ? 'Already in your library' : 'Downloaded — indexing'}
+        </span>
+        {!running && (
+          <button type="button" onClick={onDismiss} aria-label="Dismiss" className="p-1 rounded hover:bg-[var(--bg-hover)]">
+            <X className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
+          </button>
+        )}
+      </div>
+      {failed && (
+        <div className="pl-5 space-y-0.5">
+          <p style={{ color: 'var(--error)' }}>{job.error}</p>
+          <p style={{ color: 'var(--text-muted)' }}>Source: {job.url} · failed at: {job.stage}</p>
+        </div>
+      )}
+      {!failed && !running && (job.result?.note || job.result?.relPath) && (
+        <p className="pl-5" style={{ color: 'var(--text-muted)' }}>
+          {job.result?.note ?? `Saved to ${job.result?.libraryName ?? 'library'} / ${job.result?.relPath}`} · Downloaded from link
+        </p>
+      )}
+      {running && pct != null && (
+        <div className="h-1 rounded-full overflow-hidden" style={{ background: 'var(--bg-active)' }}>
+          <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: 'var(--accent)' }} />
+        </div>
+      )}
+    </div>
   );
 }
 

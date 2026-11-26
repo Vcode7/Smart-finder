@@ -98,7 +98,7 @@ export function ChatPanel({ source, sessionId, fullHeight }: ChatPanelProps) {
               <div
                 className="max-w-[85%] px-3.5 py-2.5 rounded-2xl rounded-tr-sm text-xs leading-relaxed font-medium text-white shadow-sm"
                 style={{
-                  background: 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)',
+                  background: 'linear-gradient(135deg, #7b1e1e 0%, #5c1414 100%)',
                 }}
               >
                 {msg.content}
@@ -155,7 +155,7 @@ export function ChatPanel({ source, sessionId, fullHeight }: ChatPanelProps) {
             onClick={() => handleSend()}
             disabled={!input.trim()}
             className="p-2 rounded-xl text-white shadow-md shadow-indigo-500/20 transition-all disabled:opacity-40 disabled:hover:scale-100 hover:scale-105 flex-shrink-0"
-            style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)' }}
+            style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}
             title="Send Message"
           >
             <Send className="w-3.5 h-3.5" />

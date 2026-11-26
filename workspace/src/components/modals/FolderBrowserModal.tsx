@@ -220,7 +220,7 @@ function BrowserDialog({ mode, title, onClose, onSelect }: Props) {
               onClick={confirm}
               disabled={mode === 'folder' ? !listing?.path : selected.size === 0}
               className="px-4 py-2 rounded-xl text-sm font-semibold text-white disabled:opacity-40"
-              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+              style={{ background: 'linear-gradient(135deg, #7b1e1e, #e8790c)' }}
             >
               {mode === 'folder' ? 'Use this folder' : 'Add files'}
             </button>

@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     # Qwen3-VL-Reranker re-judges the best pictures for a typed query (~4 GB more VRAM):
     # auto = on for GPUs with at least 12 GB | on | off
     VISUAL_RERANK: str = "auto"
+    # GPU memory: models load when something needs them, and each one is unloaded after
+    # this many minutes without use (0 = keep them loaded). Admins can change both in Settings.
+    MODEL_IDLE_UNLOAD_MINUTES: int = 60
+    # Load the search models when the server starts instead of when someone first searches
+    MODEL_PRELOAD_ON_START: bool = False
 
     # Auth
     JWT_SECRET: str = DEFAULT_JWT_SECRET

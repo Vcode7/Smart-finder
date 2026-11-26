@@ -20,19 +20,19 @@
   --border: rgba(255, 255, 255, 0.08);
   --border-subtle: rgba(255, 255, 255, 0.04);
   --border-hover: rgba(255, 255, 255, 0.16);
-  --border-focus: rgba(99, 102, 241, 0.6);
+  --border-focus: rgba(200, 69, 63, 0.6);
 
-  --accent: #6366f1;
-  --accent-hover: #818cf8;
-  --accent-muted: rgba(99, 102, 241, 0.15);
-  --accent-glow: rgba(99, 102, 241, 0.35);
+  --accent: #c8453f;
+  --accent-hover: #e0625b;
+  --accent-muted: rgba(200, 69, 63, 0.18);
+  --accent-glow: rgba(200, 69, 63, 0.35);
 
-  --accent-ai: #a855f7;
-  --accent-ai-hover: #c084fc;
-  --accent-ai-muted: rgba(168, 85, 247, 0.15);
-  --accent-ai-glow: rgba(168, 85, 247, 0.35);
+  --accent-ai: #f08a24;
+  --accent-ai-hover: #f5a24d;
+  --accent-ai-muted: rgba(240, 138, 36, 0.15);
+  --accent-ai-glow: rgba(240, 138, 36, 0.35);
 
-  --accent-cyan: #06b6d4;
+  --accent-cyan: #3b6fd4;
   --accent-emerald: #10b981;
   --accent-rose: #f43f5e;
   --accent-amber: #f59e0b;
@@ -74,6 +74,13 @@
   --radius-xl: 22px;
   --radius-full: 9999px;
 
+  /* Brand palette for Tailwind's indigo/purple utilities: maroon + saffron (UPSC look) */
+  --color-indigo-100: #fbe3e0; --color-indigo-200: #f5b8b2; --color-indigo-300: #ee9a93;
+  --color-indigo-400: #e8837c; --color-indigo-500: #c8453f; --color-indigo-600: #a52f2a;
+  --color-violet-400: #f5a24d; --color-violet-500: #e8790c;
+  --color-purple-200: #fbd9ae; --color-purple-300: #f8c27f; --color-purple-400: #f5a24d;
+  --color-purple-500: #e8790c; --color-purple-600: #c96405;
+
   /* Layout */
   --sidebar-width: 270px;
   --topbar-height: 56px;
@@ -81,27 +88,27 @@
 
 /* === Light Mode === */
 .light {
-  --bg-base: #f4f6fb;
+  --bg-base: #fbf7f1;
   --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
   --bg-card: rgba(255, 255, 255, 0.9);
-  --bg-hover: #eef2f8;
-  --bg-active: #e2e8f4;
+  --bg-hover: #f6eee4;
+  --bg-active: #efe2d2;
 
   --border: rgba(0, 0, 0, 0.08);
   --border-subtle: rgba(0, 0, 0, 0.04);
   --border-hover: rgba(0, 0, 0, 0.16);
-  --border-focus: rgba(79, 70, 229, 0.5);
+  --border-focus: rgba(123, 30, 30, 0.5);
 
-  --accent: #4f46e5;
-  --accent-hover: #4338ca;
-  --accent-muted: rgba(79, 70, 229, 0.1);
-  --accent-glow: rgba(79, 70, 229, 0.2);
+  --accent: #7b1e1e;
+  --accent-hover: #5c1414;
+  --accent-muted: rgba(123, 30, 30, 0.1);
+  --accent-glow: rgba(123, 30, 30, 0.2);
 
-  --accent-ai: #9333ea;
-  --accent-ai-hover: #7e22ce;
-  --accent-ai-muted: rgba(147, 51, 234, 0.1);
-  --accent-ai-glow: rgba(147, 51, 234, 0.2);
+  --accent-ai: #c96405;
+  --accent-ai-hover: #a35004;
+  --accent-ai-muted: rgba(201, 100, 5, 0.1);
+  --accent-ai-glow: rgba(201, 100, 5, 0.2);
 
   --text-primary: #0f172a;
   --text-secondary: #475569;
@@ -139,11 +146,10 @@
   --color-emerald-400: oklch(50.8% 0.118 165.612);
   --color-cyan-300: oklch(52% 0.105 223.128);
   --color-cyan-400: oklch(52% 0.105 223.128);
-  --color-indigo-200: oklch(45.7% 0.24 277.023);
-  --color-indigo-300: oklch(45.7% 0.24 277.023);
-  --color-indigo-400: oklch(45.7% 0.24 277.023);
-  --color-purple-300: oklch(49.6% 0.265 301.924);
-  --color-purple-400: oklch(49.6% 0.265 301.924);
+  --color-indigo-200: #7b1e1e; --color-indigo-300: #7b1e1e; --color-indigo-400: #7b1e1e;
+  --color-indigo-500: #7b1e1e; --color-indigo-600: #5c1414;
+  --color-purple-200: #a35004; --color-purple-300: #a35004; --color-purple-400: #a35004;
+  --color-violet-400: #a35004;
   --color-pink-300: oklch(52.5% 0.223 3.958);
   --color-pink-400: oklch(52.5% 0.223 3.958);
   --color-rose-300: oklch(51.4% 0.222 16.935);
@@ -244,7 +250,7 @@ select:focus-visible {
   width: 100%;
   max-width: 1200px;
   height: 550px;
-  background: radial-gradient(circle at 50% 20%, rgba(99, 102, 241, 0.22) 0%, rgba(168, 85, 247, 0.14) 35%, transparent 70%);
+  background: radial-gradient(circle at 50% 20%, rgba(255, 153, 51, 0.2) 0%, rgba(123, 30, 30, 0.08) 35%, transparent 70%);
   pointer-events: none;
   z-index: 0;
 }
@@ -262,7 +268,7 @@ select:focus-visible {
 }
 
 .gradient-text-ai {
-  background: linear-gradient(135deg, #818cf8 0%, #c084fc 50%, #38bdf8 100%);
+  background: linear-gradient(135deg, #7b1e1e 0%, #e8790c 55%, #138808 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;

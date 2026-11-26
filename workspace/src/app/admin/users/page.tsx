@@ -96,7 +96,7 @@ export default function UsersPage() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-6">
           <header className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl flex items-center justify-center"
-              style={{ background: 'linear-gradient(135deg, #6366f1 0%, #06b6d4 100%)' }}>
+              style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #1e3a8a 100%)' }}>
               <UsersIcon className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -128,7 +128,7 @@ export default function UsersPage() {
             </div>
             <button type="submit" disabled={creating || !username.trim() || !email.trim() || password.length < 8}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>
+              style={{ background: 'linear-gradient(135deg, #7b1e1e, #e8790c)' }}>
               {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
               Create {role === 'admin' ? 'admin' : 'user'}
             </button>

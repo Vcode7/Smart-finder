@@ -384,8 +384,8 @@ function RenderToken({ token }: { token: TokenType }) {
         <blockquote
           className="p-2.5 rounded-r-xl border-l-3 my-2 text-xs italic font-medium leading-relaxed"
           style={{
-            borderLeftColor: '#6366f1',
-            background: 'rgba(99, 102, 241, 0.07)',
+            borderLeftColor: '#7b1e1e',
+            background: 'rgba(123,30,30, 0.07)',
             color: 'var(--text-primary)',
           }}
         >
@@ -481,7 +481,7 @@ function CodeBlockCard({ lang, code }: { lang: string; code: string }) {
       className="my-2 rounded-xl overflow-hidden border shadow-sm"
       style={{
         background: '#090d16',
-        borderColor: 'rgba(99, 102, 241, 0.25)',
+        borderColor: 'rgba(123,30,30, 0.25)',
       }}
     >
       {/* Code Header Bar */}
@@ -554,9 +554,9 @@ function FormattedInline({ text }: { text: string }) {
               key={idx}
               className="px-1.5 py-0.5 mx-0.5 rounded-md font-mono text-[11px] font-semibold border inline-block"
               style={{
-                background: 'rgba(99, 102, 241, 0.12)',
-                borderColor: 'rgba(99, 102, 241, 0.25)',
-                color: '#818cf8',
+                background: 'rgba(123,30,30, 0.12)',
+                borderColor: 'rgba(123,30,30, 0.25)',
+                color: '#e58a84',
               }}
             >
               {inner}

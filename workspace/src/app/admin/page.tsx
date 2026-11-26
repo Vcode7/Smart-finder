@@ -35,9 +35,9 @@ interface KnowledgeSource {
 }
 
 const STATUS_CONFIG = {
-  uploaded: { icon: Clock, color: '#6366f1', label: 'Queued', bg: 'rgba(99,102,241,0.1)' },
+  uploaded: { icon: Clock, color: '#7b1e1e', label: 'Queued', bg: 'rgba(123,30,30,0.1)' },
   processing: { icon: Loader2, color: '#f59e0b', label: 'Processing', bg: 'rgba(245,158,11,0.1)', spin: true },
-  indexing: { icon: Loader2, color: '#06b6d4', label: 'Indexing', bg: 'rgba(6,182,212,0.1)', spin: true },
+  indexing: { icon: Loader2, color: '#1e3a8a', label: 'Indexing', bg: 'rgba(30,58,138,0.1)', spin: true },
   completed: { icon: CheckCircle, color: '#10b981', label: 'Ready', bg: 'rgba(16,185,129,0.1)' },
   failed: { icon: XCircle, color: '#f43f5e', label: 'Failed', bg: 'rgba(244,63,94,0.1)' },
 };
@@ -388,7 +388,7 @@ export default function AdminRepositoryPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5">
               <div className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-lg"
-                style={{ background: 'linear-gradient(135deg, #6366f1 0%, #06b6d4 100%)', boxShadow: '0 0 28px rgba(99,102,241,0.35)' }}>
+                style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #1e3a8a 100%)', boxShadow: '0 0 28px rgba(123,30,30,0.35)' }}>
                 <Database className="w-6 h-6 text-white" />
               </div>
               <div>
@@ -418,8 +418,8 @@ export default function AdminRepositoryPage() {
                 disabled={syncingFolder || resettingKb}
                 className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all text-white shadow-md disabled:opacity-50"
                 style={{
-                  background: 'linear-gradient(135deg, #6366f1 0%, #06b6d4 100%)',
-                  boxShadow: '0 4px 14px rgba(99,102,241,0.3)',
+                  background: 'linear-gradient(135deg, #7b1e1e 0%, #1e3a8a 100%)',
+                  boxShadow: '0 4px 14px rgba(123,30,30,0.3)',
                 }}
                 title="Rescan every library folder for new, changed and deleted files"
               >
@@ -432,9 +432,9 @@ export default function AdminRepositoryPage() {
           {/* Stats Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             {[
-              { label: 'Total Sources', value: stats.total, icon: Database, color: '#6366f1' },
-              { label: 'Local Files', value: stats.localCount, icon: File, color: '#8b5cf6' },
-              { label: 'Internet Sources', value: stats.internetCount, icon: Globe, color: '#06b6d4' },
+              { label: 'Total Sources', value: stats.total, icon: Database, color: '#7b1e1e' },
+              { label: 'Local Files', value: stats.localCount, icon: File, color: '#e8790c' },
+              { label: 'Internet Sources', value: stats.internetCount, icon: Globe, color: '#1e3a8a' },
               { label: 'Ready for AI', value: stats.completed, icon: CheckCircle, color: '#10b981' },
               { label: 'Indexed Chunks', value: stats.totalChunks.toLocaleString(), icon: BarChart3, color: '#f59e0b' },
             ].map((stat) => {
@@ -470,9 +470,9 @@ export default function AdminRepositoryPage() {
                   onClick={() => setActiveTab(tab.id as typeof activeTab)}
                   className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex-shrink-0"
                   style={{
-                    background: isActive ? 'linear-gradient(135deg, #6366f1 0%, #06b6d4 100%)' : 'transparent',
+                    background: isActive ? 'linear-gradient(135deg, #7b1e1e 0%, #1e3a8a 100%)' : 'transparent',
                     color: isActive ? '#fff' : 'var(--text-secondary)',
-                    boxShadow: isActive ? '0 4px 14px rgba(99,102,241,0.35)' : 'none',
+                    boxShadow: isActive ? '0 4px 14px rgba(123,30,30,0.35)' : 'none',
                   }}
                 >
                   <Icon className="w-4 h-4" />
@@ -480,8 +480,8 @@ export default function AdminRepositoryPage() {
                   {tab.badge && (
                     <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase"
                       style={{
-                        background: isActive ? 'rgba(255,255,255,0.25)' : 'rgba(6,182,212,0.15)',
-                        color: isActive ? '#fff' : '#06b6d4',
+                        background: isActive ? 'rgba(255,255,255,0.25)' : 'rgba(30,58,138,0.15)',
+                        color: isActive ? '#fff' : '#1e3a8a',
                       }}>
                       {tab.badge}
                     </span>
@@ -501,11 +501,11 @@ export default function AdminRepositoryPage() {
                 style={{
                   background: 'var(--bg-elevated)',
                   border: '1px solid var(--border)',
-                  boxShadow: '0 12px 36px rgba(0,0,0,0.3), 0 0 0 1px rgba(6,182,212,0.15)',
+                  boxShadow: '0 12px 36px rgba(0,0,0,0.3), 0 0 0 1px rgba(30,58,138,0.15)',
                 }}>
                 <div>
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold mb-2"
-                    style={{ background: 'rgba(6,182,212,0.12)', color: '#06b6d4', border: '1px solid rgba(6,182,212,0.25)' }}>
+                    style={{ background: 'rgba(30,58,138,0.12)', color: '#1e3a8a', border: '1px solid rgba(30,58,138,0.25)' }}>
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Live Intelligence Scraper</span>
                   </div>
@@ -531,7 +531,7 @@ export default function AdminRepositoryPage() {
                         border: '1px solid var(--border)',
                         color: 'var(--text-primary)',
                       }}
-                      onFocus={(e) => { e.target.style.borderColor = '#06b6d4'; }}
+                      onFocus={(e) => { e.target.style.borderColor = '#1e3a8a'; }}
                       onBlur={(e) => { e.target.style.borderColor = 'var(--border)'; }}
                     />
                   </div>
@@ -541,8 +541,8 @@ export default function AdminRepositoryPage() {
                     disabled={!scrapeQuery.trim() || scraping}
                     className="flex items-center gap-2 px-6 py-3 rounded-2xl font-bold text-xs sm:text-sm text-white shadow-md transition-all disabled:opacity-40"
                     style={{
-                      background: 'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)',
-                      boxShadow: '0 4px 16px rgba(6,182,212,0.35)',
+                      background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)',
+                      boxShadow: '0 4px 16px rgba(30,58,138,0.35)',
                     }}
                   >
                     {scraping ? (
@@ -612,9 +612,9 @@ export default function AdminRepositoryPage() {
                             onClick={() => setScrapedCategoryFilter(cat.id as typeof scrapedCategoryFilter)}
                             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all"
                             style={{
-                              background: isCatActive ? 'rgba(6,182,212,0.15)' : 'transparent',
-                              color: isCatActive ? '#06b6d4' : 'var(--text-muted)',
-                              border: isCatActive ? '1px solid rgba(6,182,212,0.3)' : '1px solid transparent',
+                              background: isCatActive ? 'rgba(30,58,138,0.15)' : 'transparent',
+                              color: isCatActive ? '#1e3a8a' : 'var(--text-muted)',
+                              border: isCatActive ? '1px solid rgba(30,58,138,0.3)' : '1px solid transparent',
                             }}
                           >
                             <Icon className="w-3.5 h-3.5" />
@@ -644,7 +644,7 @@ export default function AdminRepositoryPage() {
                         disabled={selectedScrapeIds.size === 0 || importingToRepo}
                         className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md transition-all disabled:opacity-40"
                         style={{
-                          background: 'linear-gradient(135deg, #10b981 0%, #06b6d4 100%)',
+                          background: 'linear-gradient(135deg, #10b981 0%, #1e3a8a 100%)',
                           boxShadow: '0 4px 14px rgba(16,185,129,0.35)',
                         }}
                       >
@@ -683,8 +683,8 @@ export default function AdminRepositoryPage() {
                             className="p-4 rounded-2xl flex gap-3.5 cursor-pointer transition-all relative group"
                             style={{
                               background: 'var(--bg-elevated)',
-                              border: isSelected ? '1.5px solid #06b6d4' : '1px solid var(--border)',
-                              boxShadow: isSelected ? '0 4px 20px rgba(6,182,212,0.18)' : 'none',
+                              border: isSelected ? '1.5px solid #1e3a8a' : '1px solid var(--border)',
+                              boxShadow: isSelected ? '0 4px 20px rgba(30,58,138,0.18)' : 'none',
                             }}
                           >
                             <div className="mt-0.5 flex-shrink-0" onClick={(e) => { e.stopPropagation(); toggleSelectScrapedItem(item.id); }}>
@@ -698,7 +698,7 @@ export default function AdminRepositoryPage() {
                             <div className="flex-1 min-w-0 space-y-1.5">
                               <div className="flex items-center justify-between gap-2">
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
-                                  style={{ background: 'rgba(6,182,212,0.12)', color: '#06b6d4' }}>
+                                  style={{ background: 'rgba(30,58,138,0.12)', color: '#1e3a8a' }}>
                                   <Icon className="w-3 h-3" />
                                   <span>{item.category}</span>
                                 </span>
@@ -749,8 +749,8 @@ export default function AdminRepositoryPage() {
               <div
                 className="p-4 rounded-3xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
                 style={{
-                  background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(6, 182, 212, 0.08) 100%)',
-                  borderColor: 'rgba(99, 102, 241, 0.25)',
+                  background: 'linear-gradient(135deg, rgba(123,30,30, 0.08) 0%, rgba(30,58,138, 0.08) 100%)',
+                  borderColor: 'rgba(123,30,30, 0.25)',
                 }}
               >
                 <div className="flex items-center gap-2.5">
@@ -769,7 +769,7 @@ export default function AdminRepositoryPage() {
                 <button
                   onClick={() => router.push('/libraries')}
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white flex-shrink-0"
-                  style={{ background: 'linear-gradient(135deg, #6366f1, #06b6d4)' }}
+                  style={{ background: 'linear-gradient(135deg, #7b1e1e, #1e3a8a)' }}
                 >
                   Open Libraries
                 </button>
@@ -878,8 +878,8 @@ export default function AdminRepositoryPage() {
                                   <div className="flex items-center gap-2.5">
                                     <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
                                       style={{
-                                        background: isInt ? 'rgba(6,182,212,0.12)' : 'var(--accent-muted)',
-                                        color: isInt ? '#06b6d4' : 'var(--accent)',
+                                        background: isInt ? 'rgba(30,58,138,0.12)' : 'var(--accent-muted)',
+                                        color: isInt ? '#1e3a8a' : 'var(--accent)',
                                       }}>
                                       <TypeIcon className="w-3.5 h-3.5" />
                                     </div>
@@ -908,8 +908,8 @@ export default function AdminRepositoryPage() {
                                   <div className="flex items-center gap-1.5">
                                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase"
                                       style={{
-                                        background: isInt ? 'rgba(6,182,212,0.15)' : 'var(--bg-active)',
-                                        color: isInt ? '#06b6d4' : 'var(--text-secondary)',
+                                        background: isInt ? 'rgba(30,58,138,0.15)' : 'var(--bg-active)',
+                                        color: isInt ? '#1e3a8a' : 'var(--text-secondary)',
                                       }}>
                                       {isInt ? `🌐 ${source.file_type}` : `📁 ${source.file_type}`}
                                     </span>

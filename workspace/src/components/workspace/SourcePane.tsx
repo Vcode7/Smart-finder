@@ -31,16 +31,16 @@ const KnowledgeGraphCanvas = dynamic(() => import('@/components/graph/KnowledgeG
 });
 
 const CONTENT_TYPE_OPTIONS: Array<{ type: PaneContentType; label: string; icon: React.ElementType; color: string }> = [
-  { type: 'insights', label: 'AI Insights & Brief', icon: Zap, color: '#a855f7' },
+  { type: 'insights', label: 'AI Insights & Brief', icon: Zap, color: '#e8790c' },
   { type: 'video', label: 'Video Lecture', icon: Video, color: '#f43f5e' },
-  { type: 'paper', label: 'Academic Paper', icon: BookOpen, color: '#06b6d4' },
+  { type: 'paper', label: 'Academic Paper', icon: BookOpen, color: '#1e3a8a' },
   { type: 'timeline', label: 'Research Timeline', icon: GitBranch, color: '#10b981' },
-  { type: 'graph', label: 'Knowledge Graph', icon: Network, color: '#06b6d4' },
+  { type: 'graph', label: 'Knowledge Graph', icon: Network, color: '#1e3a8a' },
   { type: 'compare', label: 'Compare Sources', icon: BarChart3, color: '#f59e0b' },
-  { type: 'chat', label: 'Deep-Dive Chat', icon: MessageSquare, color: '#6366f1' },
+  { type: 'chat', label: 'Deep-Dive Chat', icon: MessageSquare, color: '#7b1e1e' },
   { type: 'article', label: 'Articles & News', icon: FileText, color: '#10b981' },
   { type: 'report', label: 'Policy Report', icon: BarChart3, color: '#f59e0b' },
-  { type: 'source', label: 'Specific Source', icon: LayoutGrid, color: '#8b5cf6' },
+  { type: 'source', label: 'Specific Source', icon: LayoutGrid, color: '#e8790c' },
 ];
 
 interface SourcePaneProps {
@@ -259,7 +259,7 @@ export function SourcePane({ pane, session, sessionId, isFullScreen = true }: So
                 disabled={isSummarizing}
                 className="p-1.5 rounded-lg border text-xs transition-all hover:bg-[var(--bg-hover)]"
                 style={{
-                  color: source.aiInsights ? '#a855f7' : 'var(--text-muted)',
+                  color: source.aiInsights ? '#e8790c' : 'var(--text-muted)',
                   borderColor: 'var(--border)',
                 }}
                 title={source.aiInsights ? 'View AI Insights' : 'Analyze Source with the configured LLM'}
@@ -275,7 +275,7 @@ export function SourcePane({ pane, session, sessionId, isFullScreen = true }: So
                 onClick={() => updatePane(sessionId, pane.id, { chatOpen: !pane.chatOpen })}
                 className="p-1.5 rounded-lg border text-xs transition-all hover:bg-[var(--bg-hover)]"
                 style={{
-                  color: pane.chatOpen ? '#6366f1' : 'var(--text-muted)',
+                  color: pane.chatOpen ? '#7b1e1e' : 'var(--text-muted)',
                   borderColor: 'var(--border)',
                 }}
                 title="Toggle AI Source Chat"
@@ -301,7 +301,7 @@ export function SourcePane({ pane, session, sessionId, isFullScreen = true }: So
             onClick={() => updatePane(sessionId, pane.id, { isMaximized: !pane.isMaximized })}
             className="p-1.5 rounded-lg border text-xs transition-all hover:bg-[var(--bg-hover)]"
             style={{
-              color: pane.isMaximized ? '#6366f1' : 'var(--text-muted)',
+              color: pane.isMaximized ? '#7b1e1e' : 'var(--text-muted)',
               borderColor: 'var(--border)',
             }}
             title={pane.isMaximized ? 'Restore 2×2 View' : 'Maximize Pane (Full Focus)'}
@@ -356,7 +356,7 @@ export function SourcePane({ pane, session, sessionId, isFullScreen = true }: So
                   onClick={handleSummarize}
                   disabled={isSummarizing || !source}
                   className="px-3 py-1.5 rounded-xl text-xs font-bold text-white shadow-md shadow-indigo-500/20"
-                  style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}
+                  style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}
                 >
                   {isSummarizing ? 'Analyzing...' : 'Generate AI Insights'}
                 </button>

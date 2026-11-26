@@ -68,7 +68,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
         }}
       >
         <div className="flex items-center gap-2 text-slate-400 font-mono text-[11px]">
-          <Terminal className="w-3.5 h-3.5 text-[#818cf8]" />
+          <Terminal className="w-3.5 h-3.5 text-[#e58a84]" />
           <span className="uppercase tracking-wider font-semibold text-slate-300">
             {language || 'text'}
           </span>
@@ -111,19 +111,19 @@ function ThinkingBlock({ thinking, isStreaming }: { thinking: string; isStreamin
     <div
       className="mb-4 rounded-2xl overflow-hidden transition-all duration-200"
       style={{
-        background: 'rgba(99, 102, 241, 0.04)',
-        border: '1px solid rgba(99, 102, 241, 0.18)',
+        background: 'rgba(123,30,30, 0.04)',
+        border: '1px solid rgba(123,30,30, 0.18)',
       }}
     >
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-[rgba(99,102,241,0.08)]"
+        className="w-full flex items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-[rgba(123,30,30,0.08)]"
       >
         <div className="flex items-center gap-2 min-w-0">
           <div
             className="w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0"
-            style={{ background: 'rgba(99, 102, 241, 0.15)', color: 'var(--accent)' }}
+            style={{ background: 'rgba(123,30,30, 0.15)', color: 'var(--accent)' }}
           >
             <Brain className={`w-3.5 h-3.5 ${isStreaming ? 'animate-pulse' : ''}`} />
           </div>
@@ -153,7 +153,7 @@ function ThinkingBlock({ thinking, isStreaming }: { thinking: string; isStreamin
             <div
               className="px-4 py-3 text-xs leading-relaxed font-mono whitespace-pre-wrap select-text border-t"
               style={{
-                borderColor: 'rgba(99, 102, 241, 0.12)',
+                borderColor: 'rgba(123,30,30, 0.12)',
                 color: 'var(--text-secondary)',
                 background: 'rgba(0, 0, 0, 0.15)',
                 maxHeight: '350px',
@@ -265,7 +265,7 @@ export function MarkdownMessage({ content, isStreaming }: MarkdownMessageProps) 
                     className="pl-3.5 py-1.5 my-2.5 rounded-r-xl text-xs italic"
                     style={{
                       borderLeft: '3px solid var(--accent)',
-                      background: 'rgba(99, 102, 241, 0.05)',
+                      background: 'rgba(123,30,30, 0.05)',
                       color: 'var(--text-secondary)',
                     }}
                   >

@@ -13,8 +13,8 @@ export function AISummaryPanel({ insights, compact }: AISummaryPanelProps) {
     <div
       className="rounded-2xl p-4 space-y-3.5 border shadow-sm"
       style={{
-        background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.08) 0%, rgba(99, 102, 241, 0.05) 100%)',
-        borderColor: 'rgba(168, 85, 247, 0.25)',
+        background: 'linear-gradient(135deg, rgba(232,121,12, 0.08) 0%, rgba(123,30,30, 0.05) 100%)',
+        borderColor: 'rgba(232,121,12, 0.25)',
       }}
     >
       {/* Executive Summary */}

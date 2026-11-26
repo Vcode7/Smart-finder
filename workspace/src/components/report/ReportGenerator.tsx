@@ -118,7 +118,7 @@ ${report.sources.map((s, i) => `${i + 1}. [${s.title}](${s.url}) — *${s.provid
         className="rounded-3xl p-8 sm:p-12 text-center border shadow-xl relative overflow-hidden"
         style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
       >
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-rose-500/25" style={{ background: 'linear-gradient(135deg, #f43f5e 0%, #a855f7 100%)' }}>
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-rose-500/25" style={{ background: 'linear-gradient(135deg, #f43f5e 0%, #e8790c 100%)' }}>
           <FileOutput className="w-8 h-8 text-white" />
         </div>
 
@@ -134,7 +134,7 @@ ${report.sources.map((s, i) => `${i + 1}. [${s.title}](${s.url}) — *${s.provid
           onClick={generate}
           disabled={loading}
           className="inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl font-bold text-sm text-white shadow-lg shadow-rose-500/25 transition-all hover:scale-105 disabled:opacity-50"
-          style={{ background: 'linear-gradient(135deg, #f43f5e 0%, #a855f7 100%)' }}
+          style={{ background: 'linear-gradient(135deg, #f43f5e 0%, #e8790c 100%)' }}
         >
           {loading ? (
             <>
@@ -153,14 +153,14 @@ ${report.sources.map((s, i) => `${i + 1}. [${s.title}](${s.url}) — *${s.provid
   }
 
   const SECTIONS = [
-    { title: '1. Executive Summary', content: report.executiveSummary, color: '#6366f1' },
-    { title: '2. Background & Strategic Context', content: report.background, color: '#06b6d4' },
+    { title: '1. Executive Summary', content: report.executiveSummary, color: '#7b1e1e' },
+    { title: '2. Background & Strategic Context', content: report.background, color: '#1e3a8a' },
     { title: '3. Key Findings', content: report.keyFindings.map((f, i) => `${i + 1}. ${f}`).join('\n\n'), color: '#10b981' },
-    { title: '4. Empirical Evidence', content: report.evidence.map((e) => `**${e.claim}**\n${e.sources.map((s) => `• ${s.text}`).join('\n')}`).join('\n\n'), color: '#a855f7' },
+    { title: '4. Empirical Evidence', content: report.evidence.map((e) => `**${e.claim}**\n${e.sources.map((s) => `• ${s.text}`).join('\n')}`).join('\n\n'), color: '#e8790c' },
     { title: '5. Perspectives & Viewpoints', content: report.perspectives.map((p) => `**${p.viewpoint}**`).join('\n\n'), color: '#f59e0b' },
     { title: '6. Identified Contradictions', content: report.contradictions.map((c, i) => `${i + 1}. ${c}`).join('\n\n'), color: '#f43f5e' },
     { title: '7. Quantitative Statistics', content: report.statistics.map((s, i) => `${i + 1}. ${s}`).join('\n\n'), color: '#14b8a6' },
-    { title: '8. Strategic Conclusion', content: report.conclusion, color: '#6366f1' },
+    { title: '8. Strategic Conclusion', content: report.conclusion, color: '#7b1e1e' },
   ];
 
   return (
@@ -207,7 +207,7 @@ ${report.sources.map((s, i) => `${i + 1}. [${s.title}](${s.url}) — *${s.provid
           <button
             onClick={exportMarkdown}
             className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold text-white shadow-md shadow-indigo-500/20"
-            style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}
+            style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export Markdown</span>

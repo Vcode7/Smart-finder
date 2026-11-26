@@ -23,9 +23,9 @@ interface OverviewTabProps {
 }
 
 const SECTION_TABS = [
-  { id: 'briefing', label: 'AI Executive Briefing', icon: Zap, badge: 'LLM', color: '#a855f7' },
-  { id: 'workspace', label: 'Multi-Source Workspace', icon: Layers, badge: '2×2 Fullscreen', color: '#6366f1' },
-  { id: 'graph', label: 'Knowledge Graph', icon: Network, badge: 'Interactive', color: '#06b6d4' },
+  { id: 'briefing', label: 'AI Executive Briefing', icon: Zap, badge: 'LLM', color: '#e8790c' },
+  { id: 'workspace', label: 'Multi-Source Workspace', icon: Layers, badge: '2×2 Fullscreen', color: '#7b1e1e' },
+  { id: 'graph', label: 'Knowledge Graph', icon: Network, badge: 'Interactive', color: '#1e3a8a' },
   { id: 'timeline', label: 'Research Timeline', icon: GitBranch, badge: 'Chronological', color: '#10b981' },
   { id: 'compare', label: 'Compare Sources', icon: BarChart2, badge: 'Synthesis', color: '#f59e0b' },
   { id: 'report', label: 'Generate Report', icon: FileOutput, badge: 'Export MD', color: '#f43f5e' },
@@ -33,10 +33,10 @@ const SECTION_TABS = [
 
 const SOURCE_TYPES: Array<{ type: SourceType; label: string; icon: React.ElementType; color: string }> = [
   { type: 'video', label: 'Videos', icon: Video, color: '#f43f5e' },
-  { type: 'paper', label: 'Academic Papers', icon: BookOpen, color: '#06b6d4' },
+  { type: 'paper', label: 'Academic Papers', icon: BookOpen, color: '#1e3a8a' },
   { type: 'article', label: 'Articles & News', icon: FileText, color: '#10b981' },
   { type: 'report', label: 'Policy Reports', icon: BarChart3, color: '#f59e0b' },
-  { type: 'web', label: 'Web References', icon: Globe, color: '#a855f7' },
+  { type: 'web', label: 'Web References', icon: Globe, color: '#e8790c' },
 ];
 
 export function OverviewTab({ session, sessionId }: OverviewTabProps) {

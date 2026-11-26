@@ -24,6 +24,7 @@ import TopicChips from '@/components/search/TopicChips';
 import CatalogResults, { CATALOG_META } from '@/components/search/CatalogResults';
 import SourceToggles from '@/components/search/SourceToggles';
 import { useSearchInsights } from '@/hooks/useSearchInsights';
+import { useWarmModels } from '@/hooks/useWarmModels';
 import { useChatStore, ContextItem } from '@/store/chat';
 import { useSearchHistoryStore } from '@/store/searchHistory';
 import { selectedSources, useSearchSourcesStore } from '@/store/searchSources';
@@ -142,6 +143,7 @@ function formatDuration(seconds?: number): string {
 }
 
 export default function SmartSearchPage() {
+  useWarmModels();
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [queryFile, setQueryFile] = useState<QueryFileState | null>(null);
@@ -852,7 +854,7 @@ export default function SmartSearchPage() {
           {/* Header Banner */}
           <div className="text-center space-y-2 max-w-2xl mx-auto">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold"
-              style={{ background: 'rgba(6,182,212,0.12)', color: '#06b6d4', border: '1px solid rgba(6,182,212,0.25)' }}>
+              style={{ background: 'rgba(30,58,138,0.12)', color: '#1e3a8a', border: '1px solid rgba(30,58,138,0.25)' }}>
               <Sparkles className="w-3.5 h-3.5" />
               <span>Multimodal Smart Finder & Face-Based Video Search</span>
             </div>
@@ -981,7 +983,7 @@ export default function SmartSearchPage() {
               style={{
                 background: 'var(--bg-elevated)',
                 border: '1px solid var(--border)',
-                boxShadow: '0 12px 40px rgba(0,0,0,0.4), 0 0 0 1px rgba(6,182,212,0.15)',
+                boxShadow: '0 12px 40px rgba(0,0,0,0.4), 0 0 0 1px rgba(30,58,138,0.15)',
               }}
             >
               {/* Query File Preview Pill if loaded */}
@@ -1024,7 +1026,7 @@ export default function SmartSearchPage() {
                 }}
                 className="flex items-center gap-2 w-full"
               >
-                <div className="pl-3" style={{ color: '#06b6d4' }}>
+                <div className="pl-3" style={{ color: '#1e3a8a' }}>
                   <Search className="w-5 h-5" />
                 </div>
 
@@ -1107,8 +1109,8 @@ export default function SmartSearchPage() {
                   title={chosenSources.length === 0 && !enableInternetSources ? 'Turn on at least one source to search' : undefined}
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
                   style={{
-                    background: 'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)',
-                    boxShadow: '0 4px 14px rgba(6,182,212,0.4)',
+                    background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)',
+                    boxShadow: '0 4px 14px rgba(30,58,138,0.4)',
                   }}
                 >
                   {searching ? (
@@ -1141,15 +1143,15 @@ export default function SmartSearchPage() {
                 className="p-5 rounded-3xl relative overflow-hidden shadow-xl"
                 style={{
                   background: 'var(--bg-elevated)',
-                  border: '1px solid rgba(6,182,212,0.3)',
-                  boxShadow: '0 8px 32px rgba(6,182,212,0.12)',
+                  border: '1px solid rgba(30,58,138,0.3)',
+                  boxShadow: '0 8px 32px rgba(30,58,138,0.12)',
                 }}
               >
                 {/* Animated top progress bar */}
                 <div className="absolute top-0 left-0 right-0 h-1 bg-zinc-800 overflow-hidden">
                   <motion.div
                     className="h-full w-1/3"
-                    style={{ background: 'linear-gradient(90deg, #06b6d4, #6366f1, #06b6d4)' }}
+                    style={{ background: 'linear-gradient(90deg, #1e3a8a, #7b1e1e, #1e3a8a)' }}
                     animate={{
                       x: ['-100%', '350%'],
                     }}
@@ -1165,7 +1167,7 @@ export default function SmartSearchPage() {
                   <div className="flex items-center gap-3">
                     <div
                       className="w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 relative"
-                      style={{ background: 'rgba(6,182,212,0.15)', border: '1px solid rgba(6,182,212,0.3)' }}
+                      style={{ background: 'rgba(30,58,138,0.15)', border: '1px solid rgba(30,58,138,0.3)' }}
                     >
                       <Loader2 className="w-5 h-5 text-cyan-400 animate-spin" />
                     </div>
@@ -1280,8 +1282,8 @@ export default function SmartSearchPage() {
                   ].filter((tab) => tab.shown).map((tab) => {
                     const isActive = domainFilter === tab.id;
                     const Icon = tab.icon;
-                    const activeBg = tab.id === 'internet' ? '#06b6d4' : tab.id === 'local' ? 'var(--accent)'
-                      : tab.id === 'koha' || tab.id === 'dspace' ? CATALOG_META[tab.id].color : 'linear-gradient(135deg, #06b6d4, #6366f1)';
+                    const activeBg = tab.id === 'internet' ? '#1e3a8a' : tab.id === 'local' ? 'var(--accent)'
+                      : tab.id === 'koha' || tab.id === 'dspace' ? CATALOG_META[tab.id].color : 'linear-gradient(135deg, #1e3a8a, #7b1e1e)';
                     return (
                       <button
                         key={tab.id}
@@ -1363,7 +1365,7 @@ export default function SmartSearchPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-xl flex items-center justify-center"
-                          style={{ background: 'rgba(99,102,241,0.15)', color: 'var(--accent)' }}>
+                          style={{ background: 'rgba(123,30,30,0.15)', color: 'var(--accent)' }}>
                           <Database className="w-4 h-4" />
                         </div>
                         <div>
@@ -1392,9 +1394,9 @@ export default function SmartSearchPage() {
                               onClick={() => setLocalCategoryFilter(sub.id as typeof localCategoryFilter)}
                               className="px-2.5 py-1 rounded-xl text-xs font-semibold transition-all"
                               style={{
-                                background: isSubActive ? 'rgba(99,102,241,0.15)' : 'transparent',
+                                background: isSubActive ? 'rgba(123,30,30,0.15)' : 'transparent',
                                 color: isSubActive ? 'var(--accent)' : 'var(--text-muted)',
-                                border: isSubActive ? '1px solid rgba(99,102,241,0.3)' : '1px solid transparent',
+                                border: isSubActive ? '1px solid rgba(123,30,30,0.3)' : '1px solid transparent',
                               }}
                             >
                               {sub.label} ({searching ? '...' : sub.count})
@@ -1596,7 +1598,7 @@ export default function SmartSearchPage() {
                                     style={{
                                       background: 'var(--bg-elevated)',
                                       border: isSelected ? '1.5px solid var(--accent)' : '1px solid var(--border)',
-                                      boxShadow: isSelected ? '0 4px 20px rgba(99,102,241,0.15)' : 'none',
+                                      boxShadow: isSelected ? '0 4px 20px rgba(123,30,30,0.15)' : 'none',
                                     }}
                                   >
                                     <div className="flex items-start gap-3">
@@ -1943,7 +1945,7 @@ export default function SmartSearchPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-3">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-xl flex items-center justify-center"
-                          style={{ background: 'rgba(6,182,212,0.15)', color: '#06b6d4' }}>
+                          style={{ background: 'rgba(30,58,138,0.15)', color: '#1e3a8a' }}>
                           <Globe className="w-4 h-4" />
                         </div>
                         <div>
@@ -1973,9 +1975,9 @@ export default function SmartSearchPage() {
                               onClick={() => setInternetCategoryFilter(sub.id as typeof internetCategoryFilter)}
                               className="px-2.5 py-1 rounded-xl text-xs font-semibold transition-all"
                               style={{
-                                background: isSubActive ? 'rgba(6,182,212,0.15)' : 'transparent',
-                                color: isSubActive ? '#06b6d4' : 'var(--text-muted)',
-                                border: isSubActive ? '1px solid rgba(6,182,212,0.3)' : '1px solid transparent',
+                                background: isSubActive ? 'rgba(30,58,138,0.15)' : 'transparent',
+                                color: isSubActive ? '#1e3a8a' : 'var(--text-muted)',
+                                border: isSubActive ? '1px solid rgba(30,58,138,0.3)' : '1px solid transparent',
                               }}
                             >
                               {sub.label} ({searching ? '...' : sub.count})
@@ -2030,8 +2032,8 @@ export default function SmartSearchPage() {
                                     className="p-4 rounded-2xl transition-all cursor-pointer relative group flex gap-3"
                                     style={{
                                       background: 'var(--bg-elevated)',
-                                      border: isSelected ? '1.5px solid #06b6d4' : '1px solid var(--border)',
-                                      boxShadow: isSelected ? '0 4px 20px rgba(6,182,212,0.15)' : 'none',
+                                      border: isSelected ? '1.5px solid #1e3a8a' : '1px solid var(--border)',
+                                      boxShadow: isSelected ? '0 4px 20px rgba(30,58,138,0.15)' : 'none',
                                     }}
                                   >
                                     <div className="mt-0.5 flex-shrink-0" onClick={(e) => { e.stopPropagation(); toggleInternetItem(src.id); }}>
@@ -2130,7 +2132,7 @@ export default function SmartSearchPage() {
                                     className="p-4 rounded-2xl transition-all cursor-pointer relative group flex gap-3"
                                     style={{
                                       background: 'var(--bg-elevated)',
-                                      border: isSelected ? '1.5px solid #a855f7' : '1px solid var(--border)',
+                                      border: isSelected ? '1.5px solid #e8790c' : '1px solid var(--border)',
                                     }}
                                   >
                                     <div className="mt-0.5 flex-shrink-0" onClick={(e) => { e.stopPropagation(); toggleInternetItem(src.id); }}>
@@ -2275,14 +2277,14 @@ export default function SmartSearchPage() {
                 className="sticky bottom-6 p-4 rounded-3xl shadow-2xl flex flex-wrap items-center justify-between gap-4 z-20 backdrop-blur-xl"
                 style={{
                   background: 'rgba(15, 23, 42, 0.94)',
-                  border: '1px solid rgba(6,182,212,0.3)',
-                  boxShadow: '0 20px 50px rgba(0,0,0,0.6), 0 0 25px rgba(6,182,212,0.25)',
+                  border: '1px solid rgba(30,58,138,0.3)',
+                  boxShadow: '0 20px 50px rgba(0,0,0,0.6), 0 0 25px rgba(30,58,138,0.25)',
                 }}
               >
                 <div className="flex items-center gap-3">
                   <div
                     className="w-9 h-9 rounded-2xl flex items-center justify-center font-bold text-white shadow-md"
-                    style={{ background: 'linear-gradient(135deg, #06b6d4, #6366f1)' }}
+                    style={{ background: 'linear-gradient(135deg, #1e3a8a, #7b1e1e)' }}
                   >
                     <Sparkles className="w-4 h-4" />
                   </div>
@@ -2305,8 +2307,8 @@ export default function SmartSearchPage() {
                     disabled={totalSelected === 0 || synthesizing}
                     className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md hover:scale-105"
                     style={{
-                      background: 'linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%)',
-                      boxShadow: '0 4px 14px rgba(6,182,212,0.35)',
+                      background: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)',
+                      boxShadow: '0 4px 14px rgba(30,58,138,0.35)',
                     }}
                   >
                     {synthesizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
@@ -2319,8 +2321,8 @@ export default function SmartSearchPage() {
                     disabled={totalSelected === 0 || startingChat}
                     className="flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs text-white transition-all disabled:opacity-40 disabled:cursor-not-allowed shadow-md hover:scale-105"
                     style={{
-                      background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
-                      boxShadow: '0 4px 14px rgba(99,102,241,0.35)',
+                      background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)',
+                      boxShadow: '0 4px 14px rgba(123,30,30,0.35)',
                     }}
                   >
                     {startingChat ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <MessageSquare className="w-3.5 h-3.5" />}
@@ -2338,7 +2340,7 @@ export default function SmartSearchPage() {
                   className="p-6 rounded-3xl space-y-4 border shadow-2xl"
                   style={{
                     background: 'var(--bg-elevated)',
-                    borderColor: 'rgba(6,182,212,0.3)',
+                    borderColor: 'rgba(30,58,138,0.3)',
                     boxShadow: '0 12px 30px rgba(0,0,0,0.3)',
                   }}
                 >

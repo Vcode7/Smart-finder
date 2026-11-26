@@ -14,6 +14,7 @@ import InteractiveMessageItem from './InteractiveMessageItem';
 import DocumentMetadataModal from '@/components/modals/DocumentMetadataModal';
 import { toast } from 'sonner';
 import { apiErrorMessage, readJson } from '@/lib/utils/api';
+import { useWarmModels } from '@/hooks/useWarmModels';
 
 interface AttachedFile {
   id: string;
@@ -81,7 +82,7 @@ function TypingIndicator({ statusText }: { statusText?: string }) {
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3">
       <div
         className="w-9 h-9 rounded-2xl flex-shrink-0 flex items-center justify-center shadow-md"
-        style={{ background: 'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)' }}
+        style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)' }}
       >
         <Bot className="w-4 h-4 text-white" />
       </div>
@@ -92,7 +93,7 @@ function TypingIndicator({ statusText }: { statusText?: string }) {
               <motion.div
                 key={i}
                 className="w-2 h-2 rounded-full"
-                style={{ background: '#06b6d4' }}
+                style={{ background: '#1e3a8a' }}
                 animate={{ y: [0, -4, 0] }}
                 transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.15 }}
               />
@@ -108,6 +109,7 @@ function TypingIndicator({ statusText }: { statusText?: string }) {
 }
 
 export default function ChatInterface() {
+  useWarmModels();
   const [input, setInput] = useState('');
   const [inspectSourceId, setInspectSourceId] = useState<string | null>(null);
   const [inspectTimestamp, setInspectTimestamp] = useState<number | undefined>(undefined);
@@ -734,8 +736,8 @@ export default function ChatInterface() {
                 <div
                   className="w-16 h-16 rounded-3xl flex items-center justify-center shadow-2xl relative group"
                   style={{
-                    background: 'linear-gradient(135deg, #06b6d4 0%, #6366f1 50%, #8b5cf6 100%)',
-                    boxShadow: '0 0 50px rgba(6,182,212,0.35)',
+                    background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 50%, #e8790c 100%)',
+                    boxShadow: '0 0 50px rgba(30,58,138,0.35)',
                   }}
                 >
                   <Sparkles className="w-8 h-8 text-white animate-pulse" />
@@ -744,9 +746,9 @@ export default function ChatInterface() {
                 <div
                   className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold"
                   style={{
-                    background: 'rgba(6,182,212,0.12)',
-                    color: '#06b6d4',
-                    border: '1px solid rgba(6,182,212,0.25)',
+                    background: 'rgba(30,58,138,0.12)',
+                    color: '#1e3a8a',
+                    border: '1px solid rgba(30,58,138,0.25)',
                   }}
                 >
                   <Globe className="w-3.5 h-3.5" />
@@ -824,8 +826,8 @@ export default function ChatInterface() {
                 animate={{ opacity: 1, y: 0 }}
                 className="p-5 rounded-3xl border shadow-xl relative overflow-hidden"
                 style={{
-                  background: 'linear-gradient(135deg, rgba(6,182,212,0.07) 0%, rgba(99,102,241,0.07) 100%)',
-                  borderColor: 'rgba(6,182,212,0.3)',
+                  background: 'linear-gradient(135deg, rgba(30,58,138,0.07) 0%, rgba(123,30,30,0.07) 100%)',
+                  borderColor: 'rgba(30,58,138,0.3)',
                 }}
               >
                 <div className="flex items-start justify-between gap-4 flex-wrap sm:flex-nowrap">
@@ -948,8 +950,8 @@ export default function ChatInterface() {
                         disabled={isTyping || activeContext.length === 0}
                         className="px-4 py-2 rounded-2xl text-xs font-bold flex items-center gap-2 text-white shadow-lg transition-all disabled:opacity-50"
                         style={{
-                          background: 'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)',
-                          boxShadow: '0 4px 14px rgba(6,182,212,0.35)',
+                          background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)',
+                          boxShadow: '0 4px 14px rgba(30,58,138,0.35)',
                         }}
                       >
                         <Sparkles className="w-4 h-4" />
@@ -982,9 +984,9 @@ export default function ChatInterface() {
               onClick={() => setIsContextOpen(!isContextOpen)}
               className="flex items-center gap-2 text-xs px-3.5 py-1.5 rounded-xl transition-all hover:opacity-90 shadow-sm"
               style={{
-                background: 'rgba(6,182,212,0.12)',
-                border: '1px solid rgba(6,182,212,0.25)',
-                color: '#06b6d4',
+                background: 'rgba(30,58,138,0.12)',
+                border: '1px solid rgba(30,58,138,0.25)',
+                color: '#1e3a8a',
               }}
             >
               <Database className="w-3.5 h-3.5" />
@@ -1006,10 +1008,10 @@ export default function ChatInterface() {
             style={{
               background: 'var(--bg-elevated)',
               border: isSmartSearchEnabled
-                ? '1px solid rgba(6,182,212,0.4)'
+                ? '1px solid rgba(30,58,138,0.4)'
                 : '1px solid var(--border)',
               boxShadow: isSmartSearchEnabled
-                ? '0 12px 40px rgba(0,0,0,0.4), 0 0 20px rgba(6,182,212,0.15)'
+                ? '0 12px 40px rgba(0,0,0,0.4), 0 0 20px rgba(30,58,138,0.15)'
                 : '0 12px 40px rgba(0,0,0,0.4)',
             }}
           >
@@ -1031,7 +1033,7 @@ export default function ChatInterface() {
                   onClick={() => setIsSmartSearchEnabled(!isSmartSearchEnabled)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold transition-all ${
                     isSmartSearchEnabled
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-[0_0_14px_rgba(6,182,212,0.3)]'
+                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-[0_0_14px_rgba(30,58,138,0.3)]'
                       : 'bg-[var(--bg-base)] text-muted-foreground border border-[var(--border)] hover:text-[var(--text-primary)] hover:border-cyan-500/30'
                   }`}
                   title="Enable Smart Search: Uses LLM query formulation and Smart Finder document discovery before answering"
@@ -1143,12 +1145,12 @@ export default function ChatInterface() {
                   background:
                     input.trim() || attachedFiles.length > 0
                       ? isSmartSearchEnabled
-                        ? 'linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%)'
-                        : 'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)'
+                        ? 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'
+                        : 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)'
                       : 'var(--bg-active)',
                   boxShadow:
                     input.trim() || attachedFiles.length > 0
-                      ? '0 4px 14px rgba(6,182,212,0.35)'
+                      ? '0 4px 14px rgba(30,58,138,0.35)'
                       : 'none',
                 }}
                 title={isSmartSearchEnabled ? 'Run Smart Search' : 'Send message'}

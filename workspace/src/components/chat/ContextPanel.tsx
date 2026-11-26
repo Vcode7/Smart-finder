@@ -111,7 +111,7 @@ export function ContextPanel({
                 style={{
                   borderBottom: '1px solid var(--border)',
                   background: isReviewMode
-                    ? 'linear-gradient(180deg, rgba(6,182,212,0.08) 0%, transparent 100%)'
+                    ? 'linear-gradient(180deg, rgba(30,58,138,0.08) 0%, transparent 100%)'
                     : 'transparent',
                 }}
               >
@@ -140,9 +140,9 @@ export function ContextPanel({
                     <span
                       className="px-2 py-0.5 rounded-full text-[10px] font-bold"
                       style={{
-                        background: isReviewMode ? 'rgba(6,182,212,0.15)' : 'rgba(99,102,241,0.15)',
-                        color: isReviewMode ? '#06b6d4' : '#818cf8',
-                        border: `1px solid ${isReviewMode ? 'rgba(6,182,212,0.3)' : 'rgba(99,102,241,0.3)'}`,
+                        background: isReviewMode ? 'rgba(30,58,138,0.15)' : 'rgba(123,30,30,0.15)',
+                        color: isReviewMode ? '#1e3a8a' : '#e58a84',
+                        border: `1px solid ${isReviewMode ? 'rgba(30,58,138,0.3)' : 'rgba(123,30,30,0.3)'}`,
                       }}
                     >
                       {activeContext.length}
@@ -176,7 +176,7 @@ export function ContextPanel({
                 <div
                   className="px-3.5 py-2.5 flex-shrink-0 text-xs"
                   style={{
-                    background: 'rgba(6,182,212,0.04)',
+                    background: 'rgba(30,58,138,0.04)',
                     borderBottom: '1px solid var(--border)',
                   }}
                 >
@@ -255,11 +255,11 @@ export function ContextPanel({
                         style={{
                           background: 'var(--bg-base)',
                           border: isUserAtt
-                            ? '1px solid rgba(168, 85, 247, 0.4)'
+                            ? '1px solid rgba(232,121,12, 0.4)'
                             : isReviewMode
-                            ? '1px solid rgba(6,182,212,0.25)'
+                            ? '1px solid rgba(30,58,138,0.25)'
                             : '1px solid var(--border)',
-                          boxShadow: isUserAtt ? '0 2px 12px rgba(168, 85, 247, 0.15)' : '0 2px 8px rgba(0,0,0,0.15)',
+                          boxShadow: isUserAtt ? '0 2px 12px rgba(232,121,12, 0.15)' : '0 2px 8px rgba(0,0,0,0.15)',
                         }}
                       >
                         {/* Action buttons on card */}
@@ -305,8 +305,8 @@ export function ContextPanel({
                           <div
                             className="p-1 rounded-lg flex-shrink-0 mt-0.5"
                             style={{
-                              background: isUserAtt ? 'rgba(168,85,247,0.15)' : isInternet ? 'rgba(16,185,129,0.15)' : 'rgba(6,182,212,0.15)',
-                              color: isUserAtt ? '#c084fc' : isInternet ? '#34d399' : '#22d3ee',
+                              background: isUserAtt ? 'rgba(232,121,12,0.15)' : isInternet ? 'rgba(16,185,129,0.15)' : 'rgba(30,58,138,0.15)',
+                              color: isUserAtt ? '#f0a860' : isInternet ? '#34d399' : '#22d3ee',
                             }}
                           >
                             <Icon className="w-3.5 h-3.5" />
@@ -366,17 +366,17 @@ export function ContextPanel({
                               className="text-[10px] font-bold px-1.5 py-0.5 rounded"
                               style={{
                                 background: isUserAtt
-                                  ? 'rgba(168,85,247,0.15)'
+                                  ? 'rgba(232,121,12,0.15)'
                                   : matchPercent >= 80
                                   ? 'rgba(16,185,129,0.12)'
-                                  : 'rgba(6,182,212,0.12)',
-                                color: isUserAtt ? '#c084fc' : matchPercent >= 80 ? '#10b981' : '#06b6d4',
+                                  : 'rgba(30,58,138,0.12)',
+                                color: isUserAtt ? '#f0a860' : matchPercent >= 80 ? '#10b981' : '#1e3a8a',
                                 border: `1px solid ${
                                   isUserAtt
-                                    ? 'rgba(168,85,247,0.3)'
+                                    ? 'rgba(232,121,12,0.3)'
                                     : matchPercent >= 80
                                     ? 'rgba(16,185,129,0.25)'
-                                    : 'rgba(6,182,212,0.25)'
+                                    : 'rgba(30,58,138,0.25)'
                                 }`,
                               }}
                             >
@@ -442,9 +442,9 @@ export function ContextPanel({
                     disabled={activeContext.length === 0 || isGeneratingAnswer}
                     className="w-full py-2.5 px-4 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                     style={{
-                      background: 'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)',
+                      background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)',
                       color: 'white',
-                      boxShadow: '0 4px 16px rgba(6,182,212,0.35)',
+                      boxShadow: '0 4px 16px rgba(30,58,138,0.35)',
                     }}
                   >
                     {isGeneratingAnswer ? (

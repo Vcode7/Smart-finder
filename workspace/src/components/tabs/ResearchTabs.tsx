@@ -13,12 +13,12 @@ import {
 import type { ResearchSession, TabType } from '@/types/research';
 
 const TABS: Array<{ id: TabType; label: string; icon: React.ElementType; typeKey: string; color: string }> = [
-  { id: 'overview', label: 'Intelligence Overview', icon: LayoutGrid, typeKey: 'all', color: '#6366f1' },
+  { id: 'overview', label: 'Intelligence Overview', icon: LayoutGrid, typeKey: 'all', color: '#7b1e1e' },
   { id: 'videos', label: 'Videos', icon: Video, typeKey: 'video', color: '#f43f5e' },
-  { id: 'papers', label: 'Research Papers', icon: BookOpen, typeKey: 'paper', color: '#06b6d4' },
+  { id: 'papers', label: 'Research Papers', icon: BookOpen, typeKey: 'paper', color: '#1e3a8a' },
   { id: 'articles', label: 'Articles & News', icon: FileText, typeKey: 'article', color: '#10b981' },
   { id: 'reports', label: 'Policy Reports', icon: BarChart3, typeKey: 'report', color: '#f59e0b' },
-  { id: 'sources', label: 'Web References', icon: Globe, typeKey: 'web', color: '#a855f7' },
+  { id: 'sources', label: 'Web References', icon: Globe, typeKey: 'web', color: '#e8790c' },
 ];
 
 interface ResearchTabsProps {
@@ -100,7 +100,7 @@ export function ResearchTabs({ sessionId, session }: ResearchTabsProps) {
                   <motion.div
                     layoutId="active-tab-glow"
                     className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full"
-                    style={{ background: 'linear-gradient(90deg, #6366f1 0%, #a855f7 100%)' }}
+                    style={{ background: 'linear-gradient(90deg, #7b1e1e 0%, #e8790c 100%)' }}
                     transition={{ type: 'spring', bounce: 0.15, duration: 0.3 }}
                   />
                 )}

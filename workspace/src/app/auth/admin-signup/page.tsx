@@ -91,7 +91,7 @@ export default function AdminSignupPage() {
       >
         <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl mb-4 shadow-xl"
-            style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)', boxShadow: '0 0 40px rgba(99,102,241,0.4)' }}>
+            style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)', boxShadow: '0 0 40px rgba(123,30,30,0.4)' }}>
             <ShieldCheck className="w-7 h-7 text-white" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
@@ -103,7 +103,7 @@ export default function AdminSignupPage() {
         </div>
 
         <div className="p-8 rounded-3xl shadow-2xl"
-          style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', boxShadow: '0 25px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(99,102,241,0.1)' }}>
+          style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', boxShadow: '0 25px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(123,30,30,0.1)' }}>
           {enabled === false ? (
             <p className="text-sm text-center" style={{ color: 'var(--text-secondary)' }}>
               Admin sign-up is turned off on this server. Set <code>ADMIN_SETUP_CODE</code> in <code>backend/.env</code> to
@@ -143,7 +143,7 @@ export default function AdminSignupPage() {
                 whileHover={{ scale: 1.01 }}
                 whileTap={{ scale: 0.99 }}
                 className="w-full flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-semibold text-sm text-white transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg mt-2"
-                style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)', boxShadow: '0 8px 24px rgba(99,102,241,0.35)' }}
+                style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)', boxShadow: '0 8px 24px rgba(123,30,30,0.35)' }}
               >
                 {isLoading ? (
                   <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /><span>Creating account...</span></>

@@ -5,7 +5,7 @@ import { useUIStore } from '@/store/ui';
 import { useResearchStore } from '@/store/research';
 import { useRouter } from 'next/navigation';
 import {
-  Moon, Sun, Search, Download, Layers, ArrowLeft, Sparkles, Command,
+  Moon, Sun, Search, Download, Layers, ArrowLeft, Command,
   PanelLeft, PanelLeftClose, Zap, Share2
 } from 'lucide-react';
 import type { ResearchSession } from '@/types/research';
@@ -51,9 +51,8 @@ export function TopBar({ session }: TopBarProps) {
 
         {session && (
           <div className="flex items-center gap-2 min-w-0 pr-4">
-            <div className="w-6 h-6 rounded-lg flex items-center justify-center flex-shrink-0 shadow-sm shadow-indigo-500/20" style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)' }}>
-              <Sparkles className="w-3.5 h-3.5 text-white" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/gov/logo.jpg" alt="UPSC" className="h-6 w-auto flex-shrink-0 rounded-sm" style={{ mixBlendMode: 'multiply' }} />
 
             <div className="min-w-0">
               <h1 className="text-xs sm:text-sm font-semibold truncate leading-tight" style={{ color: 'var(--text-primary)' }}>
@@ -82,8 +81,8 @@ export function TopBar({ session }: TopBarProps) {
             onClick={() => setWorkspaceModalOpen(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all hover:scale-105 shadow-sm"
             style={{
-              background: 'linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(168,85,247,0.2) 100%)',
-              border: '1px solid rgba(99,102,241,0.4)',
+              background: 'linear-gradient(135deg, rgba(123,30,30,0.2) 0%, rgba(232,121,12,0.2) 100%)',
+              border: '1px solid rgba(123,30,30,0.4)',
               color: 'var(--text-primary)',
             }}
             title="Launch Full-Screen Multi-View Workspace (2×2)"

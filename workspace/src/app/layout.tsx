@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 
 // Applies the saved theme before first paint (ThemeProvider takes over after hydration),
 // so light-mode users don't see a dark flash. Reads the persisted UI store (store/ui.ts).
-const themeScript = `try{var s=JSON.parse(localStorage.getItem('ai-research-ui')||'{}').state||{};var t=s.theme||'dark';var d=t==='system'?matchMedia('(prefers-color-scheme: dark)').matches:t!=='light';var e=document.documentElement;e.classList.toggle('dark',d);e.classList.toggle('light',!d);e.style.colorScheme=d?'dark':'light'}catch(_){}`;
+const themeScript = `try{var s=JSON.parse(localStorage.getItem('ai-research-ui')||'{}').state||{};var t=s.theme||'light';var d=t==='system'?matchMedia('(prefers-color-scheme: dark)').matches:t!=='light';var e=document.documentElement;e.classList.toggle('dark',d);e.classList.toggle('light',!d);e.style.colorScheme=d?'dark':'light'}catch(_){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

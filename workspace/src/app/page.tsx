@@ -19,7 +19,7 @@ export default function HomePage() {
       <div className="flex items-center justify-center h-dvh" style={{ background: 'var(--bg-base)' }}>
         <div className="flex flex-col items-center gap-3">
           <div className="w-10 h-10 rounded-xl flex items-center justify-center"
-            style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}>
+            style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}>
             <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
           </div>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Loading Smart Finder...</p>

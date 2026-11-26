@@ -136,7 +136,7 @@ export function ComparePanel({ session, sessionId }: ComparePanelProps) {
               onClick={compare}
               disabled={selectedIds.length < 2 || loading}
               className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-md shadow-indigo-500/20 transition-all hover:scale-105 disabled:opacity-40 disabled:hover:scale-100"
-              style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}
+              style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}
             >
               {loading ? (
                 <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -212,7 +212,7 @@ export function ComparePanel({ session, sessionId }: ComparePanelProps) {
           <div
             className="flex items-center justify-between px-5 py-4 border-b"
             style={{
-              background: 'linear-gradient(90deg, rgba(99,102,241,0.15) 0%, rgba(168,85,247,0.15) 100%)',
+              background: 'linear-gradient(90deg, rgba(123,30,30,0.15) 0%, rgba(232,121,12,0.15) 100%)',
               borderColor: 'var(--border)',
             }}
           >
@@ -233,8 +233,8 @@ export function ComparePanel({ session, sessionId }: ComparePanelProps) {
               <div
                 className="p-4 rounded-2xl border"
                 style={{
-                  background: 'linear-gradient(135deg, rgba(99,102,241,0.12) 0%, rgba(168,85,247,0.08) 100%)',
-                  borderColor: 'rgba(99,102,241,0.3)',
+                  background: 'linear-gradient(135deg, rgba(123,30,30,0.12) 0%, rgba(232,121,12,0.08) 100%)',
+                  borderColor: 'rgba(123,30,30,0.3)',
                 }}
               >
                 <div className="flex items-center gap-2 mb-2">

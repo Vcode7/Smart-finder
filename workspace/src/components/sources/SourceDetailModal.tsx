@@ -39,10 +39,10 @@ const TYPE_CONFIG: Record<
   { icon: React.ElementType; color: string; bg: string; label: string }
 > = {
   video: { icon: Video, color: '#f43f5e', bg: 'rgba(244, 63, 94, 0.15)', label: 'Video Lecture' },
-  paper: { icon: BookOpen, color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.15)', label: 'Academic Paper' },
+  paper: { icon: BookOpen, color: '#1e3a8a', bg: 'rgba(30,58,138, 0.15)', label: 'Academic Paper' },
   article: { icon: FileText, color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)', label: 'News & Article' },
   report: { icon: BarChart3, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.15)', label: 'Policy Report' },
-  web: { icon: Globe, color: '#a855f7', bg: 'rgba(168, 85, 247, 0.15)', label: 'Web Reference' },
+  web: { icon: Globe, color: '#e8790c', bg: 'rgba(232,121,12, 0.15)', label: 'Web Reference' },
 };
 
 type ModalTab = 'details' | 'chat' | 'insights' | 'open';
@@ -303,7 +303,7 @@ export function SourceDetailModal({ sessionId }: SourceDetailModalProps) {
                       layoutId="source-modal-tab-indicator"
                       className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full"
                       style={{
-                        background: 'linear-gradient(90deg, #6366f1 0%, #a855f7 100%)',
+                        background: 'linear-gradient(90deg, #7b1e1e 0%, #e8790c 100%)',
                       }}
                       transition={{ type: 'spring', bounce: 0.15, duration: 0.3 }}
                     />
@@ -437,7 +437,7 @@ export function SourceDetailModal({ sessionId }: SourceDetailModalProps) {
                   <button
                     onClick={() => setSourceModalTab('chat')}
                     className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold text-white shadow-md shadow-indigo-500/20 hover:scale-105 transition-all"
-                    style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)' }}
+                    style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}
                   >
                     <MessageSquare className="w-4 h-4" />
                     <span>Deep-Dive AI Chat</span>
@@ -449,7 +449,7 @@ export function SourceDetailModal({ sessionId }: SourceDetailModalProps) {
                     className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all border hover:scale-105"
                     style={{
                       background: hasInsights ? 'var(--accent-ai-muted)' : 'var(--bg-card)',
-                      borderColor: hasInsights ? 'rgba(168, 85, 247, 0.4)' : 'var(--border)',
+                      borderColor: hasInsights ? 'rgba(232,121,12, 0.4)' : 'var(--border)',
                       color: hasInsights ? 'var(--accent-ai)' : 'var(--text-primary)',
                     }}
                   >
@@ -510,7 +510,7 @@ export function SourceDetailModal({ sessionId }: SourceDetailModalProps) {
                       onClick={handleGenerateInsights}
                       disabled={isSummarizing}
                       className="px-5 py-2.5 rounded-xl text-xs font-bold text-white shadow-lg shadow-purple-500/25 hover:scale-105 active:scale-95 transition-all cursor-pointer"
-                      style={{ background: 'linear-gradient(135deg, #a855f7 0%, #6366f1 100%)' }}
+                      style={{ background: 'linear-gradient(135deg, #e8790c 0%, #7b1e1e 100%)' }}
                     >
                       {isSummarizing ? (
                         <div className="flex items-center gap-2">
@@ -596,7 +596,7 @@ export function SourceDetailModal({ sessionId }: SourceDetailModalProps) {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl text-xs sm:text-sm font-bold text-white shadow-xl shadow-indigo-500/25 hover:scale-105 active:scale-95 transition-all"
                       style={{
-                        background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)',
+                        background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)',
                       }}
                     >
                       <span>Open in New Browser Tab</span>

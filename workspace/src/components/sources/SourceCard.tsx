@@ -21,10 +21,10 @@ import type { Source, SourceType } from '@/types/research';
 
 const TYPE_CONFIG: Record<SourceType, { icon: React.ElementType; color: string; bg: string; label: string }> = {
   video: { icon: Video, color: '#f43f5e', bg: 'rgba(244, 63, 94, 0.15)', label: 'Video' },
-  paper: { icon: BookOpen, color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.15)', label: 'Paper' },
+  paper: { icon: BookOpen, color: '#1e3a8a', bg: 'rgba(30,58,138, 0.15)', label: 'Paper' },
   article: { icon: FileText, color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)', label: 'Article' },
   report: { icon: BarChart3, color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.15)', label: 'Report' },
-  web: { icon: Globe, color: '#a855f7', bg: 'rgba(168, 85, 247, 0.15)', label: 'Web' },
+  web: { icon: Globe, color: '#e8790c', bg: 'rgba(232,121,12, 0.15)', label: 'Web' },
 };
 
 interface SourceCardProps {
@@ -53,7 +53,7 @@ export function SourceCard({ source, sessionId, compact = false }: SourceCardPro
     high: { label: 'High Quality', bg: 'rgba(16, 185, 129, 0.12)', text: '#10b981', border: 'rgba(16, 185, 129, 0.25)' },
     medium: { label: 'Verified', bg: 'rgba(245, 158, 11, 0.12)', text: '#f59e0b', border: 'rgba(245, 158, 11, 0.25)' },
     low: { label: 'General', bg: 'rgba(148, 163, 184, 0.12)', text: '#94a3b8', border: 'rgba(148, 163, 184, 0.25)' },
-  }[source.quality.level] || { label: 'Source', bg: 'rgba(99, 102, 241, 0.12)', text: '#6366f1', border: 'rgba(99, 102, 241, 0.25)' };
+  }[source.quality.level] || { label: 'Source', bg: 'rgba(123,30,30, 0.12)', text: '#7b1e1e', border: 'rgba(123,30,30, 0.25)' };
 
   return (
     <>
@@ -239,7 +239,7 @@ export function SourceCard({ source, sessionId, compact = false }: SourceCardPro
                 style={{
                   background: hasInsights ? 'var(--accent-ai-muted)' : 'var(--bg-active)',
                   color: hasInsights ? 'var(--accent-ai)' : 'var(--text-primary)',
-                  border: hasInsights ? '1px solid rgba(168, 85, 247, 0.3)' : '1px solid var(--border)',
+                  border: hasInsights ? '1px solid rgba(232,121,12, 0.3)' : '1px solid var(--border)',
                 }}
                 title="View or Generate AI Insights"
               >

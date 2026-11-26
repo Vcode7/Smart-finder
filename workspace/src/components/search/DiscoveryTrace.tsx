@@ -61,15 +61,15 @@ export function DiscoveryTrace({ trace, onOpenVideoTimestamp }: DiscoveryTracePr
       transition={{ duration: 0.4 }}
       className="rounded-2xl p-5 space-y-5 relative overflow-hidden shadow-2xl border"
       style={{
-        background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.07) 0%, rgba(6, 182, 212, 0.04) 100%), var(--bg-elevated)',
-        borderColor: 'rgba(99, 102, 241, 0.25)',
+        background: 'linear-gradient(135deg, rgba(123,30,30, 0.07) 0%, rgba(30,58,138, 0.04) 100%), var(--bg-elevated)',
+        borderColor: 'rgba(123,30,30, 0.25)',
         boxShadow: 'var(--shadow-md)',
       }}
     >
       {/* Glow highlight */}
       <div
         className="absolute -top-24 -right-24 w-72 h-72 rounded-full pointer-events-none opacity-20 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #6366f1 0%, #06b6d4 100%)' }}
+        style={{ background: 'radial-gradient(circle, #7b1e1e 0%, #1e3a8a 100%)' }}
       />
 
       {/* Header */}
@@ -77,7 +77,7 @@ export function DiscoveryTrace({ trace, onOpenVideoTimestamp }: DiscoveryTracePr
         <div className="flex items-center gap-2.5">
           <div
             className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 font-bold text-white shadow-md"
-            style={{ background: 'linear-gradient(135deg, #6366f1, #06b6d4)' }}
+            style={{ background: 'linear-gradient(135deg, #7b1e1e, #1e3a8a)' }}
           >
             <Sparkles className="w-4 h-4 text-white" />
           </div>

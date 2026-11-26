@@ -191,8 +191,8 @@ export default function InteractiveMessageItem({ msg, onSendFollowup, onOpenSour
         }`}
         style={{
           background: isUser
-            ? 'linear-gradient(135deg, #6366f1, #8b5cf6)'
-            : 'linear-gradient(135deg, #06b6d4 0%, #6366f1 100%)',
+            ? 'linear-gradient(135deg, #7b1e1e, #e8790c)'
+            : 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)',
         }}
       >
         {isUser ? (
@@ -209,7 +209,7 @@ export default function InteractiveMessageItem({ msg, onSendFollowup, onOpenSour
           className="px-5 py-4 rounded-3xl text-sm leading-relaxed relative shadow-md"
           style={{
             background: isUser
-              ? 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)'
+              ? 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)'
               : 'var(--bg-elevated)',
             color: isUser ? '#fff' : 'var(--text-primary)',
             border: isUser ? 'none' : '1px solid var(--border)',

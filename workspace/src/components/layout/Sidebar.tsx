@@ -6,7 +6,7 @@
 import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import {
-  Sparkles, Plus, MessageSquare, Trash2, Pencil, Check, X, LogOut, User, Shield,
+  Plus, MessageSquare, Trash2, Pencil, Check, X, LogOut, User, Shield,
   PanelLeftClose, PanelLeftOpen, Globe, Database, Layers, Search, Sun, Moon, Settings,
   Library, Users, Menu, FolderCog, UserCog, History,
 } from 'lucide-react';
@@ -216,6 +216,7 @@ export function Sidebar() {
           borderRight: '1px solid var(--border)',
         } as React.CSSProperties}
       >
+        <div className="h-1 flex-shrink-0" style={{ background: 'linear-gradient(90deg, #ff9933 0 33.3%, #ffffff 33.3% 66.6%, #138808 66.6% 100%)' }} />
         {/* Header */}
         <div className={`flex items-center gap-3 h-14 flex-shrink-0 ${collapsed ? 'justify-center px-2' : 'px-4'}`}
           style={{ borderBottom: '1px solid var(--border)' }}>
@@ -251,7 +252,7 @@ export function Sidebar() {
             aria-label={collapsed ? 'New chat' : undefined}
             className={`w-full flex items-center gap-2.5 px-3 py-2.5 mb-2 rounded-xl font-semibold text-sm text-white
               transition-[filter,transform] hover:brightness-110 active:scale-[0.98] ${collapsed ? 'justify-center' : ''}`}
-            style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)', boxShadow: '0 4px 12px rgba(99,102,241,0.3)' }}
+            style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)', boxShadow: '0 4px 12px rgba(123,30,30,0.3)' }}
           >
             <Plus className="w-4 h-4 flex-shrink-0" />
             {!collapsed && <span>New Chat</span>}
@@ -456,7 +457,7 @@ export function Sidebar() {
           <div className={`flex items-center gap-3 px-2 pt-2 ${collapsed ? 'flex-col' : ''}`}>
             <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 font-bold text-xs text-white"
               title={collapsed ? `${user?.username || 'User'} — ${user?.email || ''}` : undefined}
-              style={{ background: isAdmin ? 'linear-gradient(135deg, #f59e0b, #ef4444)' : 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>
+              style={{ background: isAdmin ? 'linear-gradient(135deg, #f59e0b, #ef4444)' : 'linear-gradient(135deg, #7b1e1e, #e8790c)' }}>
               {user?.username?.charAt(0).toUpperCase() || <User className="w-4 h-4" />}
             </div>
             {!collapsed && (
@@ -491,9 +492,10 @@ export function Sidebar() {
 
 function Logo() {
   return (
-    <div className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
-      style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)', boxShadow: '0 0 16px rgba(99,102,241,0.3)' }}>
-      <Sparkles className="w-4 h-4 text-white" />
+    <div className="w-9 h-9 rounded-md flex items-center justify-center flex-shrink-0 overflow-hidden"
+      style={{ background: '#fff', border: '1px solid var(--border)' }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/gov/logo.jpg" alt="UPSC" className="h-full w-auto" style={{ mixBlendMode: 'multiply' }} />
     </div>
   );
 }

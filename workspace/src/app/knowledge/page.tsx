@@ -11,6 +11,7 @@ import Sidebar from '@/components/layout/Sidebar';
 import DocumentMetadataModal from '@/components/modals/DocumentMetadataModal';
 import { useChatStore } from '@/store/chat';
 import { toast } from 'sonner';
+import { useWarmModels } from '@/hooks/useWarmModels';
 
 interface KnowledgeSource {
   id: string;
@@ -69,6 +70,7 @@ function formatBytes(bytes?: number | null): string {
 }
 
 export default function KnowledgePage() {
+  useWarmModels();
   const [sources, setSources] = useState<KnowledgeSource[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -145,7 +147,7 @@ export default function KnowledgePage() {
           <div className="mb-8">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-2xl flex items-center justify-center"
-                style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}>
+                style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}>
                 <Database className="w-5 h-5 text-white" />
               </div>
               <div>
@@ -172,7 +174,7 @@ export default function KnowledgePage() {
                 <motion.button type="submit" disabled={searching || !searchQuery.trim()}
                   whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                   className="px-6 py-3 rounded-xl font-semibold text-sm text-white disabled:opacity-50"
-                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>
+                  style={{ background: 'linear-gradient(135deg, #7b1e1e, #e8790c)' }}>
                   {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Search'}
                 </motion.button>
               </div>

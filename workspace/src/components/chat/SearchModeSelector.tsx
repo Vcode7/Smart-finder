@@ -6,8 +6,8 @@ import { Globe, Database, Layers } from 'lucide-react';
 import { useChatStore, type SearchMode } from '@/store/chat';
 
 const MODES: { value: SearchMode; label: string; desc: string; icon: typeof Globe; color: string }[] = [
-  { value: 'local', label: 'Local Knowledge', desc: 'Search your libraries only (default)', icon: Database, color: '#6366f1' },
-  { value: 'both', label: 'Both', desc: 'Your libraries + the internet', icon: Layers, color: '#a855f7' },
+  { value: 'local', label: 'Local Knowledge', desc: 'Search your libraries only (default)', icon: Database, color: '#7b1e1e' },
+  { value: 'both', label: 'Both', desc: 'Your libraries + the internet', icon: Layers, color: '#e8790c' },
   { value: 'internet', label: 'Internet', desc: 'Search the web in real-time', icon: Globe, color: '#10b981' },
 ];
 

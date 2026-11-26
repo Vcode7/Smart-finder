@@ -34,7 +34,7 @@ export default function InteractiveTimelineView({ events, onOpenSource }: Props)
       case 'medium':
         return { label: 'Key Development', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.15)', border: 'rgba(245, 158, 11, 0.3)' };
       default:
-        return { label: 'Context Event', color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.15)', border: 'rgba(6, 182, 212, 0.3)' };
+        return { label: 'Context Event', color: '#1e3a8a', bg: 'rgba(30,58,138, 0.15)', border: 'rgba(30,58,138, 0.3)' };
     }
   };
 

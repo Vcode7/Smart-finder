@@ -24,10 +24,10 @@ interface SourceGridProps {
 
 const CATEGORY_META: Record<SourceType, { label: string; icon: React.ElementType; envVar: string; providerName: string; color: string }> = {
   video: { label: 'Video Lectures & Disquisitions', icon: Video, envVar: 'YOUTUBE_API_KEY', providerName: 'YouTube Data API v3', color: '#f43f5e' },
-  paper: { label: 'Peer-Reviewed Academic Papers', icon: BookOpen, envVar: 'SEMANTIC_SCHOLAR_API_KEY (Optional)', providerName: 'Semantic Scholar API', color: '#06b6d4' },
+  paper: { label: 'Peer-Reviewed Academic Papers', icon: BookOpen, envVar: 'SEMANTIC_SCHOLAR_API_KEY (Optional)', providerName: 'Semantic Scholar API', color: '#1e3a8a' },
   article: { label: 'Articles & News Publications', icon: FileText, envVar: 'NEWS_API_KEY', providerName: 'NewsAPI', color: '#10b981' },
   report: { label: 'Institutional & Policy Reports', icon: BarChart3, envVar: 'NEWS_API_KEY', providerName: 'NewsAPI Policy Reports', color: '#f59e0b' },
-  web: { label: 'Live Web References', icon: Globe, envVar: 'SERP_API_KEY (Optional)', providerName: 'DuckDuckGo / SerpAPI', color: '#a855f7' },
+  web: { label: 'Live Web References', icon: Globe, envVar: 'SERP_API_KEY (Optional)', providerName: 'DuckDuckGo / SerpAPI', color: '#e8790c' },
 };
 
 export function SourceGrid({ sources, sessionId, loading, emptyType }: SourceGridProps) {
@@ -51,7 +51,7 @@ export function SourceGrid({ sources, sessionId, loading, emptyType }: SourceGri
   if (sources.length === 0) {
     const meta = emptyType
       ? CATEGORY_META[emptyType]
-      : { label: 'No sources found', icon: Search, envVar: 'API Keys', providerName: 'Source Provider', color: '#6366f1' };
+      : { label: 'No sources found', icon: Search, envVar: 'API Keys', providerName: 'Source Provider', color: '#7b1e1e' };
     const Icon = meta.icon;
     const providerKey = emptyType === 'report' ? 'reports' : emptyType || 'web';
     const statusObj = session?.providerStatuses?.[providerKey];
@@ -130,7 +130,7 @@ export function SourceGrid({ sources, sessionId, loading, emptyType }: SourceGri
               disabled={isFetchingThisType}
               className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-lg hover:scale-105 active:scale-95 disabled:opacity-50 disabled:scale-100"
               style={{
-                background: `linear-gradient(135deg, ${meta.color} 0%, #6366f1 100%)`,
+                background: `linear-gradient(135deg, ${meta.color} 0%, #7b1e1e 100%)`,
               }}
             >
               {isFetchingThisType ? (
@@ -218,7 +218,7 @@ export function SourceGrid({ sources, sessionId, loading, emptyType }: SourceGri
             disabled={isFetchingThisType}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-all shadow-md hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:scale-100 flex-shrink-0 cursor-pointer"
             style={{
-              background: `linear-gradient(135deg, ${currentMeta.color} 0%, #6366f1 100%)`,
+              background: `linear-gradient(135deg, ${currentMeta.color} 0%, #7b1e1e 100%)`,
               boxShadow: `0 4px 14px ${currentMeta.color}25`,
             }}
           >

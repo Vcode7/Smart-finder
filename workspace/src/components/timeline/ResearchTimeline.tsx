@@ -55,7 +55,7 @@ export function ResearchTimeline({ session, sessionId }: ResearchTimelineProps) 
   const importanceBadge = {
     high: { label: 'Major Milestone', color: '#f43f5e', bg: 'rgba(244, 63, 94, 0.15)' },
     medium: { label: 'Key Development', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.15)' },
-    low: { label: 'Reference', color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.15)' },
+    low: { label: 'Reference', color: '#1e3a8a', bg: 'rgba(30,58,138, 0.15)' },
   };
 
   if (events.length === 0) {
@@ -64,7 +64,7 @@ export function ResearchTimeline({ session, sessionId }: ResearchTimelineProps) 
         className="rounded-3xl p-8 sm:p-12 text-center border shadow-xl relative overflow-hidden"
         style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
       >
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-500/25" style={{ background: 'linear-gradient(135deg, #10b981 0%, #06b6d4 100%)' }}>
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-emerald-500/25" style={{ background: 'linear-gradient(135deg, #10b981 0%, #1e3a8a 100%)' }}>
           <GitBranch className="w-8 h-8 text-white" />
         </div>
 
@@ -80,7 +80,7 @@ export function ResearchTimeline({ session, sessionId }: ResearchTimelineProps) 
           onClick={generate}
           disabled={loading}
           className="inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl font-bold text-sm text-white shadow-lg shadow-emerald-500/25 transition-all hover:scale-105 disabled:opacity-50"
-          style={{ background: 'linear-gradient(135deg, #10b981 0%, #06b6d4 100%)' }}
+          style={{ background: 'linear-gradient(135deg, #10b981 0%, #1e3a8a 100%)' }}
         >
           {loading ? (
             <>

@@ -23,16 +23,16 @@ interface BriefingPanelProps {
 }
 
 const SECTIONS = [
-  { key: 'executiveSummary', label: 'Executive Summary', icon: FileText, color: '#6366f1' },
+  { key: 'executiveSummary', label: 'Executive Summary', icon: FileText, color: '#7b1e1e' },
   { key: 'mainFindings', label: 'Primary Key Findings', icon: ShieldCheck, isList: true, color: '#10b981' },
-  { key: 'importantFacts', label: 'Critical Facts & Evidence', icon: CheckCircle2, isList: true, color: '#06b6d4' },
+  { key: 'importantFacts', label: 'Critical Facts & Evidence', icon: CheckCircle2, isList: true, color: '#1e3a8a' },
   { key: 'keyArguments', label: 'Core Strategic Arguments', icon: BookOpen, isList: true, color: '#f59e0b' },
   { key: 'agreements', label: 'Points of Consensus', icon: CheckCircle2, isList: true, color: '#10b981' },
   { key: 'contradictions', label: 'Contradictions & Friction', icon: AlertTriangle, isList: true, color: '#f43f5e' },
-  { key: 'differentViewpoints', label: 'Multilateral Perspectives', icon: BarChart2, isList: true, color: '#8b5cf6' },
+  { key: 'differentViewpoints', label: 'Multilateral Perspectives', icon: BarChart2, isList: true, color: '#e8790c' },
   { key: 'openQuestions', label: 'Unresolved Research Questions', icon: HelpCircle, isList: true, color: '#ec4899' },
   { key: 'importantStatistics', label: 'Quantitative Data & Statistics', icon: BarChart2, isList: true, color: '#14b8a6' },
-  { key: 'conclusion', label: 'Strategic Synthesis & Conclusion', icon: Zap, color: '#6366f1' },
+  { key: 'conclusion', label: 'Strategic Synthesis & Conclusion', icon: Zap, color: '#7b1e1e' },
 ];
 
 const ALL_SECTION_KEYS = SECTIONS.map((s) => s.key);
@@ -125,7 +125,7 @@ export function BriefingPanel({ session, sessionId }: BriefingPanelProps) {
       >
         <div className="absolute top-0 right-0 w-64 h-64 rounded-full blur-3xl opacity-20 pointer-events-none" style={{ background: 'var(--accent)' }} />
 
-        <div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-500/25" style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}>
+        <div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-indigo-500/25" style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}>
           <Zap className="w-7 h-7 text-white" />
         </div>
 
@@ -182,7 +182,7 @@ export function BriefingPanel({ session, sessionId }: BriefingPanelProps) {
           onClick={generate}
           disabled={loading || session.sources.length === 0}
           className="inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl font-bold text-sm text-white shadow-lg shadow-indigo-500/25 transition-all hover:scale-105 disabled:opacity-50"
-          style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)' }}
+          style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}
         >
           {loading ? (
             <>
@@ -206,12 +206,12 @@ export function BriefingPanel({ session, sessionId }: BriefingPanelProps) {
       <div
         className="flex items-center justify-between px-5 py-4 border-b gap-3 flex-wrap"
         style={{
-          background: 'linear-gradient(90deg, rgba(99,102,241,0.12) 0%, rgba(168,85,247,0.12) 100%)',
+          background: 'linear-gradient(90deg, rgba(123,30,30,0.12) 0%, rgba(232,121,12,0.12) 100%)',
           borderColor: 'var(--border)'
         }}
       >
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl flex items-center justify-center shadow-sm flex-shrink-0" style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}>
+          <div className="w-8 h-8 rounded-xl flex items-center justify-center shadow-sm flex-shrink-0" style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}>
             <Zap className="w-4 h-4 text-white" />
           </div>
           <div>

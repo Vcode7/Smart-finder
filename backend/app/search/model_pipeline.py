@@ -67,6 +67,9 @@ def normalize_vector(vec: np.ndarray) -> np.ndarray:
     return (vec / norm).astype(np.float32)
 
 
+_all_models: List["_LazyModel"] = []
+
+
 class _LazyModel:
     """
     Thread-safe lazy loader that remembers failures only for a retry interval.
@@ -74,55 +77,101 @@ class _LazyModel:
     A loaded model can be *parked* in system RAM (park_fn) and brought back to the GPU
     in about a second (unpark_fn) — far cheaper than reloading from disk. unload_fn
     releases memory that garbage collection alone would not (CTranslate2).
+
+    Every get() records the time, so models nobody has used for a while can be unloaded
+    (unload_idle_models). A model whose loader leaves it in system RAM says so with
+    starts_parked.
     """
 
-    def __init__(self, name: str, loader, park_fn=None, unpark_fn=None, unload_fn=None):
+    def __init__(self, name: str, loader, park_fn=None, unpark_fn=None, unload_fn=None,
+                 starts_parked: Optional[Callable[[], bool]] = None, purpose: str = ""):
         self.name = name
+        self.purpose = purpose              # what it is for, in the model list shown to admins
         self._loader = loader
         self._park_fn = park_fn
         self._unpark_fn = unpark_fn
         self._unload_fn = unload_fn
+        self._starts_parked = starts_parked
         self._model = None
         self.parked = False
+        self.last_used = 0.0
         self._failed_at: Optional[float] = None
         self._load_lock = threading.Lock()
+        self._use_lock = threading.Lock()   # get() vs. an idle unload: never held while taking another lock
         self.infer_lock = threading.Lock()
+        _all_models.append(self)
+
+    def _take_loaded(self):
+        with self._use_lock:
+            if self._model is not None:
+                self.last_used = time.time()
+            return self._model
 
     def get(self):
-        if self._model is not None:
-            return self._model
+        model = self._take_loaded()
+        if model is not None:
+            return model
         if self._failed_at is not None and (time.time() - self._failed_at) < MODEL_RETRY_SECONDS:
             return None
         with self._load_lock:
-            if self._model is not None:
-                return self._model
+            model = self._take_loaded()
+            if model is not None:
+                return model
             if self._failed_at is not None and (time.time() - self._failed_at) < MODEL_RETRY_SECONDS:
                 return None
             try:
                 t0 = time.time()
-                self._model = self._loader()
+                model = self._loader()
+                with self._use_lock:
+                    self._model = model
+                    self.parked = bool(self._starts_parked and self._starts_parked())
+                    self.last_used = time.time()
                 self._failed_at = None
-                print(f"[ModelPipeline] {self.name} ready in {time.time() - t0:.1f}s")
+                where = " (waiting in system RAM)" if self.parked else ""
+                print(f"[ModelPipeline] {self.name} ready in {time.time() - t0:.1f}s{where}")
             except Exception as e:
                 self._failed_at = time.time()
                 print(f"[ModelPipeline] {self.name} failed to load (will retry in {int(MODEL_RETRY_SECONDS)}s): {e}")
-        return self._model
+        return model
 
     def is_loaded(self) -> bool:
         return self._model is not None
 
-    def unload(self) -> bool:
-        """Drop the model (waiting for a running inference) and return its memory."""
-        with self._load_lock, self.infer_lock:
-            model, self._model = self._model, None
-            self.parked = False
-            if model is not None and self._unload_fn is not None:
-                try:
-                    self._unload_fn(model)
-                except Exception as e:
-                    print(f"[ModelPipeline] {self.name} unload notice: {e}")
-        if model is None:
+    def idle_seconds(self) -> Optional[float]:
+        """Seconds since the model was last used; None when it is not loaded."""
+        return time.time() - self.last_used if self._model is not None else None
+
+    def unload(self, idle_for: Optional[float] = None, wait: bool = True) -> bool:
+        """
+        Drop the model and return its memory. With idle_for, only when nothing has used it
+        for that many seconds. wait=False leaves a model that is loading or running alone
+        instead of waiting for it.
+        """
+        if idle_for is not None and (self.idle_seconds() or 0.0) < idle_for:
             return False
+        model = None
+        if not self._load_lock.acquire(blocking=wait):
+            return False
+        try:
+            if not self.infer_lock.acquire(blocking=wait):
+                return False
+            try:
+                with self._use_lock:
+                    # A get() since the check above keeps the model: its caller is about to use it
+                    if idle_for is None or time.time() - self.last_used >= idle_for:
+                        model, self._model = self._model, None
+                if model is None:
+                    return False
+                self.parked = False
+                if self._unload_fn is not None:
+                    try:
+                        self._unload_fn(model)
+                    except Exception as e:
+                        print(f"[ModelPipeline] {self.name} unload notice: {e}")
+            finally:
+                self.infer_lock.release()
+        finally:
+            self._load_lock.release()
         del model
         import gc
         gc.collect()
@@ -206,7 +255,8 @@ def _load_qwen():
     return model
 
 
-_qwen = _LazyModel("Qwen3-Embedding-0.6B", _load_qwen, park_fn=_torch_park, unpark_fn=_torch_unpark)
+_qwen = _LazyModel("Qwen3-Embedding-0.6B", _load_qwen, park_fn=_torch_park, unpark_fn=_torch_unpark,
+                   purpose="Text search")
 
 
 def _get_qwen_model():
@@ -327,9 +377,10 @@ def _vl_conversation(system: str, content: List[Dict[str, Any]]) -> List[Dict[st
 def _load_image_model():
     from transformers import AutoProcessor
     from transformers.models.qwen3_vl.modeling_qwen3_vl import Qwen3VLModel
-    device = _device()
+    # On small GPUs it waits in system RAM (bf16, ready to move over) until pictures need it
+    device = "cpu" if small_gpu() else _device()
     print(f"[ModelPipeline] Loading {IMAGE_EMBED_MODEL} on {device}...")
-    kwargs: Dict[str, Any] = {"dtype": torch.bfloat16} if device == "cuda" else {}
+    kwargs: Dict[str, Any] = {"dtype": torch.bfloat16} if torch.cuda.is_available() else {}
     # The checkpoint keeps its weights under "model." (it was saved from an embedding wrapper)
     model = _cached_first(lambda local: Qwen3VLModel.from_pretrained(
         IMAGE_EMBED_MODEL, key_mapping={r"^model\.": ""}, local_files_only=local, **kwargs)).to(device).eval()
@@ -339,7 +390,8 @@ def _load_image_model():
 
 
 _vision = _LazyModel("Qwen3-VL-Embedding-2B", _load_image_model,
-                     park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"))
+                     park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"),
+                     starts_parked=lambda: small_gpu(), purpose="Picture search")
 
 
 def _get_image_model():
@@ -565,7 +617,8 @@ def _reranker_unpark(r) -> None:
     r["model"].to("cuda")
 
 
-_reranker = _LazyModel("Qwen3-Reranker-0.6B", _load_reranker, park_fn=_reranker_park, unpark_fn=_reranker_unpark)
+_reranker = _LazyModel("Qwen3-Reranker-0.6B", _load_reranker, park_fn=_reranker_park, unpark_fn=_reranker_unpark,
+                       purpose="Ranks search results")
 
 
 def rerank(query: str, passages: List[str], instruction: Optional[str] = None) -> Optional[List[float]]:
@@ -638,7 +691,8 @@ def _load_vl_reranker():
 
 
 _vl_reranker = _LazyModel("Qwen3-VL-Reranker-2B", _load_vl_reranker,
-                          park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"))
+                          park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"),
+                          purpose="Ranks picture results")
 
 
 def visual_rerank_enabled() -> bool:
@@ -702,7 +756,8 @@ def _load_florence():
 
 
 _florence = _LazyModel("Florence-2-base", _load_florence,
-                       park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"))
+                       park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"),
+                       purpose="Picture captions (indexing)")
 
 
 def florence_describe(images: List[Image.Image], task: str = CAPTION_TASK, max_new_tokens: int = 96) -> List[Optional[str]]:
@@ -763,7 +818,8 @@ def _load_clap():
     return {"model": model, "processor": processor}
 
 
-_clap = _LazyModel("CLAP", _load_clap, park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"))
+_clap = _LazyModel("CLAP", _load_clap, park_fn=lambda r: r["model"].to("cpu"), unpark_fn=lambda r: r["model"].to("cuda"),
+                   purpose="Sound search")
 
 
 def _iter_audio_windows(path: str, should_stop=None):
@@ -868,7 +924,8 @@ def release_sound_model() -> bool:
 
 
 def warmup_query_models() -> None:
-    """Load the models every search needs, so the first query doesn't pay a cold start."""
+    """Load the models every search needs, so the first query doesn't pay a cold start.
+    (On small GPUs the image model loads into system RAM: see _load_image_model.)"""
     loaders = [_get_qwen_model, _reranker.get, _get_image_model]
     if visual_rerank_enabled():
         loaders.insert(2, _vl_reranker.get)
@@ -877,8 +934,59 @@ def warmup_query_models() -> None:
             loader()
         except Exception as e:
             print(f"[ModelPipeline] Warm-up notice: {e}")
-    if small_gpu():
-        _vision.park()
+
+
+def query_models_ready() -> bool:
+    """True when the models warmup_query_models loads are all loaded."""
+    needed = [_qwen, _reranker, _vision] + ([_vl_reranker] if visual_rerank_enabled() else [])
+    return all(m.is_loaded() for m in needed)
+
+
+def unload_idle_models(idle_seconds: float = 0.0) -> List[str]:
+    """
+    Unload every model nobody has used for idle_seconds (0 = all of them), skipping any
+    that is loading or running right now. Returns the names of the models unloaded.
+    A model unloaded here loads again from disk the next time something needs it.
+    """
+    unloaded = [m.name for m in _all_models if m.unload(idle_for=idle_seconds, wait=False)]
+    if unloaded:
+        with _arbiter_lock:
+            _parked_for_passes[:] = [m for m in _parked_for_passes if m.is_loaded()]
+    return unloaded
+
+
+def models_status() -> Dict[str, Any]:
+    """Which models are loaded and where, how long each has been unused, and GPU memory."""
+    cuda = torch.cuda.is_available()
+    models = []
+    for m in _all_models:
+        idle = m.idle_seconds()
+        state = "unloaded" if idle is None else ("ram" if m.parked or not cuda else "gpu")
+        models.append({"name": m.name, "purpose": m.purpose, "state": state,
+                       "idle_seconds": None if idle is None else round(idle)})
+    gpu: Optional[Dict[str, Any]] = None
+    if cuda:
+        try:
+            props = torch.cuda.get_device_properties(0)
+            gpu = {"name": props.name, "total_gib": round(props.total_memory / 2**30, 2),
+                   "used_gib": None, "torch_reserved_gib": 0.0}
+            # Reading free memory needs a CUDA context (~0.1 GB that stays until the process
+            # exits), so it is read only once the server has one: until then it holds nothing
+            if _cuda_context_exists():
+                free, total = torch.cuda.mem_get_info()
+                gpu["used_gib"] = round((total - free) / 2**30, 2)       # every process on the GPU
+                # what this process holds through PyTorch (ONNX Runtime and CTranslate2 are not included)
+                gpu["torch_reserved_gib"] = round(torch.cuda.memory_reserved() / 2**30, 2)
+        except Exception as e:
+            print(f"[ModelPipeline] GPU memory notice: {e}")
+    return {"models": models, "gpu": gpu}
+
+
+def _cuda_context_exists() -> bool:
+    try:
+        return bool(torch._C._cuda_hasPrimaryContext(0))
+    except Exception:
+        return True
 
 
 # ── 3. Face Detection & Embeddings: InsightFace ────────────────────────────────
@@ -909,8 +1017,8 @@ def _make_insightface_loader(name: str):
 
 
 _insightface_models: Dict[str, _LazyModel] = {
-    "buffalo_s": _LazyModel("InsightFace buffalo_s", _make_insightface_loader("buffalo_s")),
-    "buffalo_l": _LazyModel("InsightFace buffalo_l", _make_insightface_loader("buffalo_l")),
+    "buffalo_s": _LazyModel("InsightFace buffalo_s", _make_insightface_loader("buffalo_s"), purpose="Faces (older index)"),
+    "buffalo_l": _LazyModel("InsightFace buffalo_l", _make_insightface_loader("buffalo_l"), purpose="Faces"),
 }
 _insightface = _insightface_models["buffalo_s"]
 
@@ -1002,11 +1110,13 @@ def _whisper_unpark(model) -> None:
 
 
 def _whisper_unload(model) -> None:
+    _batched_pipelines.clear()                  # they hold the model
     model.model.unload_model()                  # garbage collection alone keeps the VRAM
 
 
 _whisper = _LazyModel("faster-whisper", _load_whisper,
-                      park_fn=_whisper_park, unpark_fn=_whisper_unpark, unload_fn=_whisper_unload)
+                      park_fn=_whisper_park, unpark_fn=_whisper_unpark, unload_fn=_whisper_unload,
+                      purpose="Speech to text (indexing)")
 
 
 def _get_whisper_model():
@@ -1120,7 +1230,9 @@ def finish_captions() -> None:
 def prepare_for_image_vectors() -> None:
     """The image pass needs only the image model: the rerankers make way for it."""
     make_room(VRAM_HEADROOM_GIB + (0.0 if on_gpu(_vision) else IMAGE_VRAM_GIB), keep=(_vision,))
-    if _vision.parked:
+    # Load it now if it was unloaded: on small GPUs it would load into system RAM and then
+    # visit the GPU once per batch
+    if _get_image_model() is not None and _vision.parked:
         _vision.unpark()
 
 
@@ -1343,7 +1455,7 @@ def _load_paddle_ocr():
     )
 
 
-_paddle_ocr = _LazyModel("PaddleOCR PP-OCRv6", _load_paddle_ocr)
+_paddle_ocr = _LazyModel("PaddleOCR PP-OCRv6", _load_paddle_ocr, purpose="Text in pictures (indexing)")
 
 
 def _paddle_read(img: Image.Image) -> Optional[List[Tuple[str, float]]]:

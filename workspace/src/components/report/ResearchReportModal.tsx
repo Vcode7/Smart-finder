@@ -91,14 +91,14 @@ ${report.sources?.map((s, i) => `${i + 1}. **${s.title}** (${s.provider}) — [A
         style={{
           background: 'var(--bg-elevated)',
           border: '1px solid var(--border)',
-          boxShadow: '0 25px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(99,102,241,0.2)',
+          boxShadow: '0 25px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(123,30,30,0.2)',
         }}
       >
         {/* Modal Header */}
         <div className="p-5 flex items-center justify-between border-b border-[var(--border)] flex-shrink-0 bg-[var(--bg-base)]">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl flex items-center justify-center shadow-md"
-              style={{ background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)' }}>
+              style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}>
               <BookOpen className="w-5 h-5 text-white" />
             </div>
             <div>
@@ -133,7 +133,7 @@ ${report.sources?.map((s, i) => `${i + 1}. **${s.title}** (${s.provider}) — [A
               onClick={handlePrintPDF}
               className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-bold text-white shadow-md transition-all hover:scale-105"
               style={{
-                background: 'linear-gradient(135deg, #6366f1 0%, #06b6d4 100%)',
+                background: 'linear-gradient(135deg, #7b1e1e 0%, #1e3a8a 100%)',
               }}
             >
               <Printer className="w-3.5 h-3.5" />

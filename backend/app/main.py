@@ -43,9 +43,11 @@ from app.api.v1.uploads import router as uploads_router
 from app.api.v1.system import router as system_router
 from app.api.v1.people import router as people_router
 from app.api.v1.users import router as users_router
+from app.api.v1.models import router as models_router
 from app.ingest.pipeline import get_pipeline
 from app.library.manager import get_library_manager
 from app.library.service import get_library_service
+from app.search import model_memory
 
 
 async def _startup_maintenance() -> None:
@@ -63,7 +65,9 @@ async def _startup_maintenance() -> None:
         await asyncio.to_thread(repair_index)
     except Exception as e:
         print(f"[Backend] Index repair notice: {e}")
-    if settings.ENVIRONMENT != "test":
+    # Models otherwise load on first use (or when someone opens the search page), so the
+    # GPU stays free while nobody uses the server
+    if settings.ENVIRONMENT != "test" and model_memory.preload_on_start():
         from app.search.model_pipeline import warmup_query_models
         await asyncio.to_thread(warmup_query_models)
 
@@ -110,8 +114,12 @@ async def lifespan(app: FastAPI):
     service = get_library_service()
     service.start(initial_scan=True)
 
+    # 7. Unload models nobody has used for the idle timeout (Settings → AI model memory)
+    model_memory.start_idle_watcher()
+
     yield
 
+    model_memory.stop_idle_watcher()
     service.stop()
     await pipeline.stop()
     await asyncio.to_thread(manager.close_all)
@@ -149,6 +157,7 @@ app.include_router(uploads_router, prefix="/api")
 app.include_router(system_router, prefix="/api")
 app.include_router(people_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
+app.include_router(models_router, prefix="/api")
 
 @app.get("/health")
 @app.get("/api/health")

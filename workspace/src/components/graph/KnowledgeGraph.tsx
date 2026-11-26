@@ -67,7 +67,7 @@ export function KnowledgeGraph({ session, sessionId }: KnowledgeGraphProps) {
         className="rounded-3xl p-8 sm:p-12 text-center border shadow-xl relative overflow-hidden"
         style={{ background: 'var(--bg-elevated)', borderColor: 'var(--border)' }}
       >
-        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-cyan-500/25" style={{ background: 'linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%)' }}>
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-5 shadow-lg shadow-cyan-500/25" style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)' }}>
           <Network className="w-8 h-8 text-white" />
         </div>
 
@@ -83,7 +83,7 @@ export function KnowledgeGraph({ session, sessionId }: KnowledgeGraphProps) {
           onClick={generate}
           disabled={loading}
           className="inline-flex items-center gap-2.5 px-6 py-3 rounded-2xl font-bold text-sm text-white shadow-lg shadow-cyan-500/25 transition-all hover:scale-105 disabled:opacity-50"
-          style={{ background: 'linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%)' }}
+          style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)' }}
         >
           {loading ? (
             <>

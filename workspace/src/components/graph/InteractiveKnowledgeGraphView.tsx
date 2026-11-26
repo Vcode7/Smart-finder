@@ -25,11 +25,11 @@ interface SimNode extends KnowledgeGraphNode {
 const linked = (end: unknown) => end as SimNode;
 
 const ENTITY_CONFIG: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  person: { label: 'People', color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.15)', border: '#06b6d4' },
-  organization: { label: 'Organizations', color: '#6366f1', bg: 'rgba(99, 102, 241, 0.15)', border: '#6366f1' },
+  person: { label: 'People', color: '#1e3a8a', bg: 'rgba(30,58,138, 0.15)', border: '#1e3a8a' },
+  organization: { label: 'Organizations', color: '#7b1e1e', bg: 'rgba(123,30,30, 0.15)', border: '#7b1e1e' },
   event: { label: 'Events', color: '#f43f5e', bg: 'rgba(244, 63, 94, 0.15)', border: '#f43f5e' },
   location: { label: 'Locations', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)', border: '#10b981' },
-  concept: { label: 'Concepts', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.15)', border: '#a855f7' },
+  concept: { label: 'Concepts', color: '#e8790c', bg: 'rgba(232,121,12, 0.15)', border: '#e8790c' },
   topic: { label: 'Topics', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)', border: '#3b82f6' },
   source: { label: 'Documents', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.15)', border: '#f59e0b' },
 };
@@ -107,8 +107,8 @@ export default function InteractiveKnowledgeGraphView({ graph, onOpenSource }: P
     node
       .append('circle')
       .attr('r', (d) => (d.type === 'topic' ? 24 : 18))
-      .attr('fill', (d) => ENTITY_CONFIG[d.type]?.bg || 'rgba(99, 102, 241, 0.2)')
-      .attr('stroke', (d) => ENTITY_CONFIG[d.type]?.border || '#6366f1')
+      .attr('fill', (d) => ENTITY_CONFIG[d.type]?.bg || 'rgba(123,30,30, 0.2)')
+      .attr('stroke', (d) => ENTITY_CONFIG[d.type]?.border || '#7b1e1e')
       .attr('stroke-width', 2.5)
       .attr('filter', 'drop-shadow(0 2px 8px rgba(0,0,0,0.3))');
 
@@ -202,7 +202,7 @@ export default function InteractiveKnowledgeGraphView({ graph, onOpenSource }: P
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-xl flex items-center justify-center"
-            style={{ background: 'rgba(99, 102, 241, 0.15)', color: '#6366f1' }}>
+            style={{ background: 'rgba(123,30,30, 0.15)', color: '#7b1e1e' }}>
             <Share2 className="w-4 h-4" />
           </div>
           <div>
@@ -256,15 +256,15 @@ export default function InteractiveKnowledgeGraphView({ graph, onOpenSource }: P
               className="absolute right-3 top-3 bottom-3 w-64 p-4 rounded-2xl shadow-2xl backdrop-blur-xl space-y-3 z-10 overflow-y-auto"
               style={{
                 background: 'rgba(15, 23, 42, 0.94)',
-                border: '1px solid rgba(99, 102, 241, 0.3)',
+                border: '1px solid rgba(123,30,30, 0.3)',
               }}
             >
               <div className="flex items-center justify-between">
                 <span
                   className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
                   style={{
-                    background: ENTITY_CONFIG[selectedNode.type]?.bg || 'rgba(99, 102, 241, 0.2)',
-                    color: ENTITY_CONFIG[selectedNode.type]?.color || '#6366f1',
+                    background: ENTITY_CONFIG[selectedNode.type]?.bg || 'rgba(123,30,30, 0.2)',
+                    color: ENTITY_CONFIG[selectedNode.type]?.color || '#7b1e1e',
                   }}
                 >
                   {ENTITY_CONFIG[selectedNode.type]?.label || selectedNode.type}

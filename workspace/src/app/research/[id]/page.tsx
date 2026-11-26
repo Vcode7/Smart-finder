@@ -24,10 +24,10 @@ const TYPE_TAB_MAP: Record<string, SourceType> = {
 
 const TAB_DESCRIPTIONS: Record<string, { title: string; desc: string; icon: React.ElementType; color: string; fetchLabel: string }> = {
   videos: { title: 'Video Intelligence & Transcripts', desc: 'YouTube and lecture recordings with AI-generated chapters, timestamps and speakers', icon: Video, color: '#f43f5e', fetchLabel: 'Fetch More Videos' },
-  papers: { title: 'Peer-Reviewed Academic Papers', desc: 'Preprints and published studies with methodology breakdowns and citation metrics', icon: BookOpen, color: '#06b6d4', fetchLabel: 'Fetch More Papers' },
+  papers: { title: 'Peer-Reviewed Academic Papers', desc: 'Preprints and published studies with methodology breakdowns and citation metrics', icon: BookOpen, color: '#1e3a8a', fetchLabel: 'Fetch More Papers' },
   articles: { title: 'News & Media Publications', desc: 'Authoritative coverage, journalistic analysis and editorial viewpoints', icon: FileText, color: '#10b981', fetchLabel: 'Fetch More Articles' },
   reports: { title: 'Policy Frameworks & Official Reports', desc: 'Government whitepapers, NITI Aayog guidelines and institutional benchmarks', icon: BarChart3, color: '#f59e0b', fetchLabel: 'Fetch More Reports' },
-  sources: { title: 'Web References & Encylopedic Data', desc: 'Broad internet research references, wiki data and institutional portals', icon: Globe, color: '#a855f7', fetchLabel: 'Fetch More Web References' },
+  sources: { title: 'Web References & Encylopedic Data', desc: 'Broad internet research references, wiki data and institutional portals', icon: Globe, color: '#e8790c', fetchLabel: 'Fetch More Web References' },
 };
 
 export default function ResearchPage() {
@@ -129,7 +129,7 @@ export default function ResearchPage() {
                       style={{
                         background: isFetchingThisType
                           ? 'var(--bg-active)'
-                          : `linear-gradient(135deg, ${tabInfo.color} 0%, #6366f1 100%)`,
+                          : `linear-gradient(135deg, ${tabInfo.color} 0%, #7b1e1e 100%)`,
                         boxShadow: `0 4px 14px ${tabInfo.color}30`,
                       }}
                       title={`Fetch additional ${tabType} results only`}

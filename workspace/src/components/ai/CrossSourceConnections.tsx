@@ -31,7 +31,7 @@ export default function CrossSourceConnections({ connections, crossSynthesis }: 
       {/* Header */}
       <div className="flex items-center gap-2.5 pb-3 border-b border-[var(--border)]">
         <div className="w-8 h-8 rounded-xl flex items-center justify-center"
-          style={{ background: 'rgba(6, 182, 212, 0.15)', color: '#06b6d4' }}>
+          style={{ background: 'rgba(30,58,138, 0.15)', color: '#1e3a8a' }}>
           <Link2 className="w-4 h-4" />
         </div>
         <div>

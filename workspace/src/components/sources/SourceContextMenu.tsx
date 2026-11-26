@@ -20,11 +20,11 @@ interface SourceContextMenuProps {
 }
 
 const ACTIONS: Array<{ action: InsightAction; label: string; icon: React.ElementType; desc: string; color: string }> = [
-  { action: 'summarize', label: 'Summarize Key Content', icon: Zap, desc: 'Generate concise executive brief', color: '#6366f1' },
-  { action: 'explain', label: 'Explain for Beginners', icon: FileText, desc: 'Plain-English concept breakdown', color: '#06b6d4' },
+  { action: 'summarize', label: 'Summarize Key Content', icon: Zap, desc: 'Generate concise executive brief', color: '#7b1e1e' },
+  { action: 'explain', label: 'Explain for Beginners', icon: FileText, desc: 'Plain-English concept breakdown', color: '#1e3a8a' },
   { action: 'extract_facts', label: 'Extract Verifiable Facts', icon: Hash, desc: 'Core facts and verifiable data', color: '#10b981' },
   { action: 'extract_statistics', label: 'Extract Quantitative Data', icon: BarChart2, desc: 'Percentages, metrics and tables', color: '#f59e0b' },
-  { action: 'find_claims', label: 'Analyze Key Claims', icon: Quote, desc: 'Underlying assertions & hypotheses', color: '#a855f7' },
+  { action: 'find_claims', label: 'Analyze Key Claims', icon: Quote, desc: 'Underlying assertions & hypotheses', color: '#e8790c' },
   { action: 'find_people_orgs', label: 'Find Entities & Institutions', icon: Users, desc: 'Key figures and organizations', color: '#ec4899' },
   { action: 'find_contradictions', label: 'Detect Inconsistencies', icon: AlertTriangle, desc: 'Internal friction and opposing claims', color: '#f43f5e' },
   { action: 'why_important', label: 'Why Is This Significant?', icon: HelpCircle, desc: 'Contextual significance analysis', color: '#eab308' },
@@ -93,14 +93,14 @@ export function SourceContextMenu({ source, sessionId, x, y, onClose }: SourceCo
         top: pos.y,
         background: 'var(--bg-elevated)',
         borderColor: 'var(--border)',
-        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65), 0 0 20px rgba(99, 102, 241, 0.15)',
+        boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65), 0 0 20px rgba(123,30,30, 0.15)',
       }}
     >
       {/* Menu Header */}
       <div
         className="flex items-center justify-between px-4 py-3 border-b"
         style={{
-          background: 'linear-gradient(90deg, rgba(99,102,241,0.15) 0%, rgba(168,85,247,0.15) 100%)',
+          background: 'linear-gradient(90deg, rgba(123,30,30,0.15) 0%, rgba(232,121,12,0.15) 100%)',
           borderColor: 'var(--border)',
         }}
       >

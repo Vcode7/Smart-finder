@@ -27,6 +27,7 @@ import { useAuthStore } from '@/store/auth';
 import { toast } from 'sonner';
 import { apiErrorMessage, readJson } from '@/lib/utils/api';
 import CatalogSettingsSection, { saveCatalogChanges } from '@/components/modals/CatalogSettingsSection';
+import ModelMemorySection from '@/components/modals/ModelMemorySection';
 
 interface OllamaModel {
   name: string;
@@ -289,7 +290,7 @@ export function SettingsModal() {
               <div
                 className="w-9 h-9 rounded-xl flex items-center justify-center shadow-md"
                 style={{
-                  background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+                  background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)',
                 }}
               >
                 <Settings className="w-5 h-5 text-white" />
@@ -316,6 +317,8 @@ export function SettingsModal() {
             <AccountSection />
 
             {isAdmin && <CatalogSettingsSection />}
+
+            {isAdmin && <ModelMemorySection />}
 
             {/* Section: Ollama Configuration */}
             <div

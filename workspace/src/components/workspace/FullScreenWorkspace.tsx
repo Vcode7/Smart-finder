@@ -104,7 +104,7 @@ export function FullScreenWorkspace({ session, sessionId, onClose }: FullScreenW
           <div className="flex items-center gap-3 min-w-0">
             <div
               className="w-8 h-8 rounded-xl flex items-center justify-center shadow-md shadow-indigo-500/25 flex-shrink-0"
-              style={{ background: 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)' }}
+              style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}
             >
               <Grid2X2 className="w-4 h-4 text-white" />
             </div>

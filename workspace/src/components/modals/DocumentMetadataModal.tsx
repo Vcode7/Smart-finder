@@ -166,13 +166,13 @@ function extractYouTubeId(url: string): string | null {
 function getPrefixBadgeStyle(prefix: string) {
   switch (prefix) {
     case '[Ingestion]':
-      return { bg: 'rgba(99, 102, 241, 0.15)', text: '#818cf8', border: 'rgba(99, 102, 241, 0.3)' };
+      return { bg: 'rgba(123,30,30, 0.15)', text: '#e58a84', border: 'rgba(123,30,30, 0.3)' };
     case '[OCR]':
       return { bg: 'rgba(245, 158, 11, 0.15)', text: '#fbbf24', border: 'rgba(245, 158, 11, 0.3)' };
     case '[Embedding]':
-      return { bg: 'rgba(168, 85, 247, 0.15)', text: '#c084fc', border: 'rgba(168, 85, 247, 0.3)' };
+      return { bg: 'rgba(232,121,12, 0.15)', text: '#f0a860', border: 'rgba(232,121,12, 0.3)' };
     case '[FAISS]':
-      return { bg: 'rgba(6, 182, 212, 0.15)', text: '#22d3ee', border: 'rgba(6, 182, 212, 0.3)' };
+      return { bg: 'rgba(30,58,138, 0.15)', text: '#22d3ee', border: 'rgba(30,58,138, 0.3)' };
     case '[Face]':
       return { bg: 'rgba(244, 63, 94, 0.15)', text: '#fb7185', border: 'rgba(244, 63, 94, 0.3)' };
     case '[Whisper]':
@@ -445,7 +445,7 @@ export function DocumentMetadataModal({
           style={{
             background: 'var(--bg-elevated)',
             border: '1px solid var(--border)',
-            boxShadow: '0 25px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(99,102,241,0.15)',
+            boxShadow: '0 25px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(123,30,30,0.15)',
           }}
         >
           {/* Header Bar */}
@@ -463,7 +463,7 @@ export function DocumentMetadataModal({
                     ? 'rgba(245,158,11,0.15)'
                     : isImage || internetItem?.category === 'image'
                     ? 'rgba(16,185,129,0.15)'
-                    : 'rgba(99,102,241,0.15)',
+                    : 'rgba(123,30,30,0.15)',
                   color: isVideo || internetItem?.category === 'video'
                     ? '#f43f5e'
                     : isAudio
@@ -514,7 +514,7 @@ export function DocumentMetadataModal({
                     onClose();
                   }}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all hover:bg-cyan-500/20 text-cyan-400"
-                  style={{ border: '1px solid rgba(6,182,212,0.3)', background: 'rgba(6,182,212,0.1)' }}
+                  style={{ border: '1px solid rgba(30,58,138,0.3)', background: 'rgba(30,58,138,0.1)' }}
                   title="Discover similar sources across the knowledge base"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
@@ -800,7 +800,7 @@ export function DocumentMetadataModal({
                     {/* AI Model Attribution Card */}
                     <div
                       className="p-4 rounded-2xl flex items-center justify-between gap-3 shadow-sm"
-                      style={{ background: 'rgba(99,102,241,0.06)', border: '1px solid rgba(99,102,241,0.18)' }}
+                      style={{ background: 'rgba(123,30,30,0.06)', border: '1px solid rgba(123,30,30,0.18)' }}
                     >
                       <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-xl flex items-center justify-center"
@@ -867,7 +867,7 @@ export function DocumentMetadataModal({
 
                     {sourceUrl && (
                       <div className="p-4 rounded-2xl flex items-center justify-between gap-3"
-                        style={{ background: 'rgba(6,182,212,0.08)', border: '1px solid rgba(6,182,212,0.25)' }}>
+                        style={{ background: 'rgba(30,58,138,0.08)', border: '1px solid rgba(30,58,138,0.25)' }}>
                         <div className="flex items-center gap-3 min-w-0">
                           <Globe className="w-5 h-5 text-cyan-400 flex-shrink-0" />
                           <div className="min-w-0">
@@ -1086,7 +1086,7 @@ export function DocumentMetadataModal({
                                   <div className="flex flex-wrap gap-1.5">
                                     {processingInfo.storage_info.sqlite_tables.map((tbl) => (
                                       <span key={tbl} className="text-[11px] font-mono px-2 py-0.5 rounded-lg"
-                                        style={{ background: 'rgba(99,102,241,0.12)', color: '#818cf8', border: '1px solid rgba(99,102,241,0.25)' }}>
+                                        style={{ background: 'rgba(123,30,30,0.12)', color: '#e58a84', border: '1px solid rgba(123,30,30,0.25)' }}>
                                         {tbl}
                                       </span>
                                     ))}
@@ -1102,7 +1102,7 @@ export function DocumentMetadataModal({
                                   <div className="flex flex-wrap gap-1.5">
                                     {processingInfo.storage_info.faiss_indexes.map((idx) => (
                                       <span key={idx} className="text-[11px] font-mono px-2 py-0.5 rounded-lg"
-                                        style={{ background: 'rgba(6,182,212,0.12)', color: '#22d3ee', border: '1px solid rgba(6,182,212,0.25)' }}>
+                                        style={{ background: 'rgba(30,58,138,0.12)', color: '#22d3ee', border: '1px solid rgba(30,58,138,0.25)' }}>
                                         {idx}
                                       </span>
                                     ))}
@@ -1290,9 +1290,9 @@ export function DocumentMetadataModal({
                 onClick={handleToggleChatContext}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-sm"
                 style={{
-                  background: isAddedToChat ? 'var(--accent)' : 'rgba(99,102,241,0.12)',
+                  background: isAddedToChat ? 'var(--accent)' : 'rgba(123,30,30,0.12)',
                   color: isAddedToChat ? '#fff' : 'var(--accent)',
-                  border: isAddedToChat ? 'none' : '1px solid rgba(99,102,241,0.25)',
+                  border: isAddedToChat ? 'none' : '1px solid rgba(123,30,30,0.25)',
                 }}
               >
                 {isAddedToChat ? (
@@ -1316,8 +1316,8 @@ export function DocumentMetadataModal({
                   }}
                   className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all hover:bg-cyan-500/20 text-cyan-400 shadow-sm"
                   style={{
-                    background: 'rgba(6,182,212,0.12)',
-                    border: '1px solid rgba(6,182,212,0.3)',
+                    background: 'rgba(30,58,138,0.12)',
+                    border: '1px solid rgba(30,58,138,0.3)',
                   }}
                 >
                   <Sparkles className="w-3.5 h-3.5" />
