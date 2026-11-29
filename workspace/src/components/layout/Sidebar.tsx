@@ -8,7 +8,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import {
   Plus, MessageSquare, Trash2, Pencil, Check, X, LogOut, User, Shield,
   PanelLeftClose, PanelLeftOpen, Globe, Database, Layers, Search, Sun, Moon, Settings,
-  Library, Users, Menu, FolderCog, UserCog, History,
+  Library, Users, Menu, UserCog, History,
 } from 'lucide-react';
 import { useAuthStore } from '@/store/auth';
 import { useChatStore, type ChatSummary } from '@/store/chat';
@@ -173,8 +173,8 @@ export function Sidebar() {
     { path: '/knowledge', label: 'Knowledge Base', icon: Database },
     { path: '/libraries', label: 'Libraries & Uploads', icon: Library },
     { path: '/people', label: 'People', icon: Users },
+    // The Repository page (/admin: uploads + internet scraper) is hidden; Libraries & Uploads covers uploads
     ...(isAdmin ? [
-      { path: '/admin', label: 'Repository', icon: FolderCog },
       { path: '/admin/users', label: 'Users', icon: UserCog },
     ] : []),
   ];

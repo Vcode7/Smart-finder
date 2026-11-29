@@ -182,16 +182,29 @@ export default function KnowledgePage() {
   };
 
   useEffect(() => {
+    // The API returns at most PAGE files per call: load page after page until every file is in,
+    // so the stats and lists cover the whole library (the first page shows while the rest load).
+    const PAGE = 1000;
     let current = true;
-    fetch('/api/knowledge')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (current && data) {
-          setSources(data.sources || []);
-          setTotal(data.total ?? (data.sources || []).length);
-        }
-      })
-      .catch(() => { if (current) toast.error('Could not load knowledge sources'); })
+    (async () => {
+      const byId = new Map<string, KnowledgeSource>();
+      let offset = 0;
+      for (;;) {
+        const res = await fetch(`/api/knowledge?limit=${PAGE}&offset=${offset}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!current) return;
+        const page: KnowledgeSource[] = data.sources || [];
+        // A file added meanwhile shifts the pages: keep each file once
+        for (const s of page) byId.set(s.id, s);
+        setSources([...byId.values()]);
+        setTotal(Math.max(data.total ?? 0, byId.size));
+        setLoading(false);
+        offset += page.length;
+        if (page.length < PAGE || offset >= (data.total ?? 0)) break;
+      }
+    })()
+      .catch(() => { if (current) toast.error('Could not load all knowledge sources'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, []);
