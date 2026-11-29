@@ -266,7 +266,7 @@ export default function InteractiveMessageItem({
             </div>
           ) : (
             <div className="space-y-3">
-              <MarkdownMessage content={msg.content} />
+              <MarkdownMessage content={msg.content} thinking={msg.meta?.thinking} />
 
               {(msg.meta?.warnings?.length ?? 0) > 0 && (
                 <div className="flex items-start gap-1.5 text-[11px] leading-relaxed rounded-xl px-2.5 py-1.5 bg-amber-500/10 border border-amber-500/25 text-amber-500">

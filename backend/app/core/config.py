@@ -88,8 +88,12 @@ class Settings(BaseSettings):
     GROQ_API_KEY_FALLBACK1: str = ""
     GROQ_API_KEY_FALLBACK2: str = ""
     GROQ_API_KEY_FALLBACK3: str = ""
-    GROQ_MODEL: str = "qwen/qwen3.8-27b"
-    GROQ_FAST_MODEL: str = "qwen/qwen3.8-27b"
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_FAST_MODEL: str = "openai/gpt-oss-120b"
+    # gpt-oss thinks before it answers, inside the same token budget: "low" | "medium" | "high"
+    GROQ_REASONING_EFFORT: str = "low"
+    # Extra output tokens a gpt-oss call gets for its thinking, on top of LLM_MAX_OUTPUT_TOKENS
+    GROQ_REASONING_TOKENS: int = 600
 
     # Search summary tab: the top results are summarised one by one, then together
     SUMMARY_MAX_DOCS: int = 8               # files summarised per search
@@ -100,9 +104,9 @@ class Settings(BaseSettings):
     # Groq free tier: per-key limits for GROQ_MODEL. Copy them from console.groq.com/settings/limits;
     # every call is paced to stay inside them (0 = no limit of that kind).
     GROQ_RPM: int = 30          # requests per minute
-    GROQ_TPM: int = 6000        # tokens (input + output) per minute
+    GROQ_TPM: int = 8000        # tokens (input + output) per minute
     GROQ_RPD: int = 1000        # requests per day
-    GROQ_TPD: int = 500000      # tokens per day
+    GROQ_TPD: int = 200000      # tokens per day
     GROQ_MAX_WAIT_SECONDS: float = 90.0   # longest a call waits for room before giving up
 
     # Size of one LLM call (Groq and Ollama alike). Larger content is chunked and map-reduced.

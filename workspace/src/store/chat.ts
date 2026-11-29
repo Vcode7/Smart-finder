@@ -21,6 +21,8 @@ export interface MessageMeta {
   usage?: { calls?: number; promptTokens?: number; completionTokens?: number };
   sourcesUsed?: number;
   partsRead?: number;
+  /** The model's reasoning before the answer, shown folded under "Thinking Process". */
+  thinking?: string;
 }
 
 export interface ChatMessage {

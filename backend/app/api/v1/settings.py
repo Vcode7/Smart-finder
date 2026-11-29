@@ -23,16 +23,22 @@ def _status_payload(force_refresh: bool) -> Dict[str, Any]:
     router_instance = get_llm_router()
     status = router_instance.get_ollama_status(force_refresh=force_refresh)
     selected_model = router_instance.get_selected_model()
-    ready, active_provider, active_model = router_instance.is_ollama_ready()
+    ready, _provider, ollama_model = router_instance.is_ollama_ready()
+    active_provider, active_model = router_instance.active_route()
     return {
         "endpoint": router_instance.get_endpoint(),
         "connected": status.get("connected", False),
         "models": status.get("models", []),
         "selected_model": selected_model,
+        # Groq goes first; Ollama answers when no key is set or every key fails
         "active_provider": active_provider,
         "active_model": active_model,
-        "fallback_provider": "groq",
-        "fallback_model": settings.GROQ_MODEL,
+        "primary_provider": "groq",
+        "primary_model": settings.GROQ_MODEL,
+        "groq_configured": router_instance.groq_configured(),
+        "fallback_provider": "ollama",
+        "fallback_model": ollama_model if ready else (selected_model or None),
+        "fallback_ready": ready,
         "error": status.get("error"),
     }
 
@@ -82,10 +88,10 @@ async def refresh_ollama_models(user: Dict[str, Any] = Depends(require_admin)):
 async def test_ollama_connection(user: Dict[str, Any] = Depends(require_admin)):
     """
     Run a lightweight test generation using the active configuration.
-    Demonstrates Ollama connectivity or transparent Groq fallback.
+    Demonstrates Groq, or the transparent Ollama fallback.
     """
     router_instance = get_llm_router()
-    ready, active_provider, active_model = await asyncio.to_thread(router_instance.is_ollama_ready)
+    active_provider, active_model = await asyncio.to_thread(router_instance.active_route)
 
     start_t = time.time()
     try:

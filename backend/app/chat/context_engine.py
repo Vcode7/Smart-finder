@@ -171,7 +171,10 @@ class _Reader:
 
     async def _call(self, system: str, user: str, max_tokens: int) -> str:
         async with self.gate:
-            return await complete(system, user, max_tokens, usage=self.budget.usage, temperature=0.1)
+            # A thinking sink: a model that only thought gives "" (the caller then falls back to
+            # extracted sentences) instead of its reasoning posing as notes
+            return await complete(system, user, max_tokens, usage=self.budget.usage, temperature=0.1,
+                                  thinking=[])
 
     async def _map(self, s: ChatSource, part: str, i: int, n: int) -> str:
         prompt = f"Question: {self.q}\nSource: {s.title} ({s.type})\nPart {i} of {n}:\n{part}"

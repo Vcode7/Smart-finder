@@ -14,6 +14,8 @@ import { toast } from 'sonner';
 interface MarkdownMessageProps {
   content: string;
   isStreaming?: boolean;
+  /** Reasoning kept apart from the answer (e.g. by the backend); shown folded with any <think> text. */
+  thinking?: string;
 }
 
 /**
@@ -170,8 +172,10 @@ function ThinkingBlock({ thinking, isStreaming }: { thinking: string; isStreamin
   );
 }
 
-export function MarkdownMessage({ content, isStreaming }: MarkdownMessageProps) {
-  const { thinking, response } = parseThinkingAndContent(content);
+export function MarkdownMessage({ content, isStreaming, thinking: givenThinking }: MarkdownMessageProps) {
+  const parsed = parseThinkingAndContent(content);
+  const response = parsed.response;
+  const thinking = [givenThinking?.trim(), parsed.thinking].filter(Boolean).join('\n\n') || null;
 
   return (
     <div className="text-sm leading-relaxed space-y-2">

@@ -47,8 +47,12 @@ interface OllamaSettingsData {
   selected_model: string;
   active_provider: string;
   active_model: string;
+  primary_provider?: string;
+  primary_model?: string;
+  groq_configured?: boolean;
   fallback_provider: string;
-  fallback_model: string;
+  fallback_model: string | null;
+  fallback_ready?: boolean;
   error?: string | null;
 }
 
@@ -128,7 +132,8 @@ export function SettingsModal() {
   const [selectedModel, setSelectedModel] = useState('');
   const [activeProvider, setActiveProvider] = useState('ollama');
   const [activeModel, setActiveModel] = useState('');
-  const [fallbackModel, setFallbackModel] = useState('llama-3.3-70b-versatile');
+  const [groqModel, setGroqModel] = useState('openai/gpt-oss-120b');
+  const [groqConfigured, setGroqConfigured] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const applyStatus = useCallback((data: OllamaSettingsData) => {
@@ -136,9 +141,10 @@ export function SettingsModal() {
     setConnected(data.connected);
     setModels(data.models || []);
     setSelectedModel(data.selected_model || '');
-    setActiveProvider(data.active_provider || (data.connected ? 'ollama' : 'groq'));
+    setActiveProvider(data.active_provider || 'groq');
     setActiveModel(data.active_model || '');
-    setFallbackModel(data.fallback_model || 'llama-3.3-70b-versatile');
+    setGroqModel(data.primary_model || 'openai/gpt-oss-120b');
+    setGroqConfigured(data.groq_configured !== false);
     setErrorMsg(data.error || null);
   }, []);
 
@@ -412,12 +418,15 @@ export function SettingsModal() {
                   <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-400" />
                   <div className="space-y-1">
                     <p className="font-semibold text-amber-200">
-                      Ollama unavailable — Groq fallback will be used.
+                      {groqConfigured
+                        ? 'Ollama unavailable — there is no local fallback.'
+                        : 'No AI service available — add a Groq key or start Ollama.'}
                     </p>
                     <p className="text-[11px] text-amber-300/80">
-                      The application will automatically route requests to the configured Groq API (
-                      <span className="font-mono text-amber-200">{fallbackModel}</span>) with no
-                      interruption. Start Ollama and click Refresh to switch back to local inference.
+                      Requests go to the Groq API (
+                      <span className="font-mono text-amber-200">{groqModel}</span>) first. Ollama
+                      only answers when Groq has no key or every key fails. Start Ollama and click
+                      Refresh to have a local fallback.
                     </p>
                     {errorMsg && (
                       <p className="text-[11px] font-mono break-all opacity-80">{errorMsg}</p>
@@ -568,7 +577,7 @@ export function SettingsModal() {
                         <ShieldCheck className="w-3.5 h-3.5 text-indigo-400" />
                         <span className="text-indigo-400">Groq Cloud API</span>
                         <span className="text-[var(--text-muted)] font-mono text-[11px]">
-                          ({activeModel || fallbackModel})
+                          ({activeModel || groqModel})
                         </span>
                       </>
                     )}
@@ -645,16 +654,16 @@ export function SettingsModal() {
                 <span>Automatic Routing Priority</span>
               </div>
               <div className="flex items-center gap-2 text-[11px] text-[var(--text-muted)] font-mono">
-                <span className="px-2 py-1 rounded bg-[var(--bg-base)] text-emerald-400 font-semibold border border-emerald-500/20">
-                  1. Ollama (Selected Local Model)
+                <span className="px-2 py-1 rounded bg-[var(--bg-base)] text-indigo-400 font-semibold border border-indigo-500/20">
+                  1. Groq Cloud ({groqModel}, key fallbacks)
                 </span>
                 <span>→</span>
-                <span className="px-2 py-1 rounded bg-[var(--bg-base)] text-indigo-400 font-semibold border border-indigo-500/20">
-                  2. Groq Cloud Fallback
+                <span className="px-2 py-1 rounded bg-[var(--bg-base)] text-emerald-400 font-semibold border border-emerald-500/20">
+                  2. Ollama Local Fallback
                 </span>
               </div>
               <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
-                All features (multimodal research, search synthesis, chat generation, and entity analysis) route through this unified layer. If Ollama is offline or the model is unavailable, Groq takes over automatically without requiring configuration changes.
+                All features (multimodal research, search synthesis, chat generation, and entity analysis) route through this unified layer. Groq answers first, trying its fallback keys when one is rate limited. If no Groq key is set or every key fails, the selected Ollama model takes over automatically.
               </p>
             </div>
           </div>

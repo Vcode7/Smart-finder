@@ -5,15 +5,20 @@ Unified LLM Endpoint Routing & Provider Manager.
 
 Implements the single source of truth for all LLM calls:
   Priority:
+    Groq API (GROQ_MODEL, primary key then fallback keys 1..3)
+        ↓  (if no key is configured, or every key failed / stayed rate limited)
     Ollama (selected local model)
-        ↓  (if unavailable, offline, missing model, or on error)
-    Groq API (configured Groq model + multi-key rotation)
 
 Handles:
   1. Ollama health probing and model discovery (/api/tags).
   2. Persistent model selection via SQLite app_settings.
   3. Seamless sync & async completions (OpenAI/Groq compatible).
-  4. Automatic transparent fallback to Groq with zero prompt modifications.
+  4. Automatic transparent fallback to Ollama with zero prompt modifications.
+
+A reasoning model's thinking is kept apart from its answer: `message.reasoning` holds it (Groq
+gpt-oss returns it there, Ollama too). When Ollama spends its whole budget thinking, `content`
+falls back to that reasoning text so JSON callers can still dig an answer out of it; callers that
+show text to people compare the two (see app/ai/completion.py).
 """
 from __future__ import annotations
 
@@ -33,9 +38,10 @@ from app.database.session import get_app_setting, set_app_setting
 # ─── Response Wrappers (OpenAI/Groq API Compatible) ──────────────────────────
 
 class MessageWrapper:
-    def __init__(self, content: str, role: str = "assistant"):
+    def __init__(self, content: str, role: str = "assistant", reasoning: Optional[str] = None):
         self.content = content
         self.role = role
+        self.reasoning = reasoning
 
     def __getitem__(self, item):
         return getattr(self, item)
@@ -51,9 +57,9 @@ class ChoiceWrapper:
 
 
 class ChatCompletionWrapper:
-    def __init__(self, content: str, model: str, provider: str = "ollama"):
+    def __init__(self, content: str, model: str, provider: str = "ollama", reasoning: Optional[str] = None):
         self.id = f"chatcmpl-{int(time.time() * 1000)}"
-        self.choices = [ChoiceWrapper(MessageWrapper(content))]
+        self.choices = [ChoiceWrapper(MessageWrapper(content, reasoning=reasoning))]
         self.model = model
         self.provider = provider
 
@@ -229,81 +235,93 @@ class LLMRouter:
 
         return True, "ollama", selected
 
+    def groq_configured(self) -> bool:
+        return bool(settings.get_groq_api_keys())
+
+    def active_route(self) -> Tuple[str, Optional[str]]:
+        """(provider, model) the next call goes to first: Groq when a key is set, else Ollama."""
+        if self.groq_configured():
+            return "groq", settings.GROQ_MODEL
+        ready, _provider, model = self.is_ollama_ready()
+        return ("ollama", model) if ready else ("none", None)
+
     # ─── Chat Completion Execution (with automatic fallback) ─────────────────
+
+    @staticmethod
+    def _split_timeout(kwargs: Dict[str, Any]) -> float:
+        """Ollama's timeout; the caller's timeout (if any) stays in kwargs for Groq."""
+        caller_timeout = kwargs.pop("timeout", None)
+        if caller_timeout is not None:
+            kwargs["timeout"] = float(caller_timeout)
+            return float(caller_timeout)
+        return float(settings.OLLAMA_TIMEOUT)
+
+    @staticmethod
+    def _log_groq_failure(e: Exception) -> None:
+        print(f"[LLMRouter] [WARN] Groq ({settings.GROQ_MODEL}) failed ({type(e).__name__}: {e}) -> "
+              f"falling back to Ollama...", flush=True)
 
     def execute_chat_completion(self, **kwargs) -> Any:
         """
         Execute chat completion:
-          1. Tries Ollama with selected model first.
-          2. Falls back automatically to Groq API on failure or unavailability.
+          1. Groq (GROQ_MODEL) with the primary key, then the fallback keys.
+          2. Ollama with the selected local model when Groq is not set up or fails.
         """
-        ready, provider, model = self.is_ollama_ready()
         is_streaming = kwargs.get("stream", False)
-        caller_timeout = kwargs.pop("timeout", None)
-        timeout = float(caller_timeout if caller_timeout is not None else settings.OLLAMA_TIMEOUT)
-        if caller_timeout is not None:
-            kwargs["timeout"] = float(caller_timeout)  # honoured by the Groq fallback
-        ollama_error: Optional[Exception] = None
+        timeout = self._split_timeout(kwargs)
+        groq_error: Optional[Exception] = None
 
-        if ready:
-            endpoint = self.get_endpoint()
+        if self.groq_configured():
             try:
-                # Prepare payload for Ollama
-                ollama_payload = self._build_ollama_payload(kwargs, model)
-
-                if is_streaming:
-                    return self._stream_ollama(endpoint, ollama_payload, model, kwargs, timeout)
-                else:
-                    return self._call_ollama_sync(endpoint, ollama_payload, model, timeout)
+                return self._stream_groq(kwargs) if is_streaming else self._call_groq_sync(kwargs)
             except Exception as e:
-                ollama_error = e
-                try:
-                    print(
-                        f"[LLMRouter] [WARN] Ollama execution error ({type(e).__name__}: {e}) -> "
-                        f"Falling back to Groq ({settings.GROQ_MODEL})...",
-                        flush=True
-                    )
-                except Exception:
-                    pass
+                groq_error = e
+                self._log_groq_failure(e)
 
-        # Fallback to Groq
-        self._require_groq_key(model, ollama_error)
-        return self._call_groq_sync(kwargs)
+        ready, _provider, model = self.is_ollama_ready()
+        if not ready:
+            self._raise_unavailable(groq_error)
+        endpoint = self.get_endpoint()
+        payload = self._build_ollama_payload(kwargs, model)
+        try:
+            if is_streaming:
+                return self._stream_ollama(endpoint, payload, model, timeout)
+            return self._call_ollama_sync(endpoint, payload, model, timeout)
+        except Exception as e:
+            print(f"[LLMRouter] [WARN] Ollama fallback failed too ({type(e).__name__}: {e})", flush=True)
+            # Groq's error tells the caller whether waiting helps (rate limits); prefer it
+            if groq_error is not None:
+                raise groq_error from e
+            raise
 
     async def execute_async_chat_completion(self, **kwargs) -> Any:
         """Async equivalent for FastAPI async route handlers."""
-        # The readiness probe is a blocking HTTP call (up to 3 s): keep it off the event loop
-        ready, provider, model = await asyncio.to_thread(self.is_ollama_ready)
         is_streaming = kwargs.get("stream", False)
-        caller_timeout = kwargs.pop("timeout", None)
-        timeout = float(caller_timeout if caller_timeout is not None else settings.OLLAMA_TIMEOUT)
-        if caller_timeout is not None:
-            kwargs["timeout"] = float(caller_timeout)  # honoured by the Groq fallback
-        ollama_error: Optional[Exception] = None
+        timeout = self._split_timeout(kwargs)
+        groq_error: Optional[Exception] = None
 
-        if ready:
-            endpoint = self.get_endpoint()
+        if self.groq_configured():
             try:
-                ollama_payload = self._build_ollama_payload(kwargs, model)
-
-                if is_streaming:
-                    return self._stream_ollama_async(endpoint, ollama_payload, model, kwargs, timeout)
-                else:
-                    return await self._call_ollama_async(endpoint, ollama_payload, model, timeout)
+                return await self._call_groq_async(kwargs)
             except Exception as e:
-                ollama_error = e
-                try:
-                    print(
-                        f"[LLMRouter] [WARN] Ollama async call error ({type(e).__name__}: {e}) -> "
-                        f"Falling back to Groq ({settings.GROQ_MODEL})...",
-                        flush=True
-                    )
-                except Exception:
-                    pass
+                groq_error = e
+                self._log_groq_failure(e)
 
-        # Fallback to Groq
-        self._require_groq_key(model, ollama_error)
-        return await self._call_groq_async(kwargs)
+        # The readiness probe is a blocking HTTP call (up to 3 s): keep it off the event loop
+        ready, _provider, model = await asyncio.to_thread(self.is_ollama_ready)
+        if not ready:
+            self._raise_unavailable(groq_error)
+        endpoint = self.get_endpoint()
+        payload = self._build_ollama_payload(kwargs, model)
+        if is_streaming:
+            return self._stream_ollama_async(endpoint, payload, model, timeout)
+        try:
+            return await self._call_ollama_async(endpoint, payload, model, timeout)
+        except Exception as e:
+            print(f"[LLMRouter] [WARN] Ollama fallback failed too ({type(e).__name__}: {e})", flush=True)
+            if groq_error is not None:
+                raise groq_error from e
+            raise
 
     # ─── Structured JSON Request Execution ───────────────────────────────────
 
@@ -356,6 +374,21 @@ class LLMRouter:
             payload["response_format"] = kwargs["response_format"]
         return payload
 
+    @classmethod
+    def _ollama_completion(cls, data: Dict[str, Any], model: str) -> ChatCompletionWrapper:
+        choices = data.get("choices", [])
+        message = choices[0].get("message", {}) if choices else {}
+        raw_content = message.get("content") or ""
+        reasoning = (message.get("reasoning") or "").strip()
+        inline = cls._think_text(raw_content)
+        if inline:
+            reasoning = f"{reasoning}\n\n{inline}".strip() if reasoning else inline
+        content = cls._strip_think_tags(raw_content)
+        if not content and reasoning:
+            # The model spent its whole budget thinking: JSON callers may still find an answer in it
+            content = reasoning
+        return ChatCompletionWrapper(content=content, model=model, provider="ollama", reasoning=reasoning or None)
+
     def _call_ollama_sync(
         self, endpoint: str, payload: Dict[str, Any], model: str, timeout: float
     ) -> ChatCompletionWrapper:
@@ -365,13 +398,7 @@ class LLMRouter:
             res = client.post(url, json=payload)
             if res.status_code != 200:
                 raise RuntimeError(f"Ollama returned HTTP {res.status_code}: {res.text[:150]}")
-            data = res.json()
-            choices = data.get("choices", [])
-            raw_content = choices[0].get("message", {}).get("content", "") if choices else ""
-            if not raw_content and choices and choices[0].get("message", {}).get("reasoning"):
-                raw_content = choices[0]["message"]["reasoning"]
-            content = self._strip_think_tags(raw_content)
-            return ChatCompletionWrapper(content=content, model=model, provider="ollama")
+            return self._ollama_completion(res.json(), model)
 
     async def _call_ollama_async(
         self, endpoint: str, payload: Dict[str, Any], model: str, timeout: float
@@ -381,95 +408,68 @@ class LLMRouter:
             res = await client.post(url, json=payload)
             if res.status_code != 200:
                 raise RuntimeError(f"Ollama returned HTTP {res.status_code}: {res.text[:150]}")
-            data = res.json()
-            choices = data.get("choices", [])
-            raw_content = choices[0].get("message", {}).get("content", "") if choices else ""
-            if not raw_content and choices and choices[0].get("message", {}).get("reasoning"):
-                raw_content = choices[0]["message"]["reasoning"]
-            content = self._strip_think_tags(raw_content)
-            return ChatCompletionWrapper(content=content, model=model, provider="ollama")
+            return self._ollama_completion(res.json(), model)
 
     def _stream_ollama(
-        self, endpoint: str, payload: Dict[str, Any], model: str, original_kwargs: Dict[str, Any], timeout: Optional[float] = None
+        self, endpoint: str, payload: Dict[str, Any], model: str, timeout: Optional[float] = None
     ) -> Generator[ChatCompletionChunkWrapper, None, None]:
         url = f"{endpoint}/v1/chat/completions"
         effective_timeout = timeout if timeout is not None else float(settings.OLLAMA_TIMEOUT)
-        try:
-            with httpx.Client(timeout=effective_timeout) as client:
-                with client.stream("POST", url, json=payload) as response:
-                    if response.status_code != 200:
-                        raise RuntimeError(f"Ollama stream error: HTTP {response.status_code}")
-                    for line in response.iter_lines():
-                        if not line:
-                            continue
-                        if line.startswith("data: "):
-                            raw_json = line[6:].strip()
-                            if raw_json == "[DONE]":
-                                break
-                            try:
-                                chunk_data = json.loads(raw_json)
-                                delta_text = chunk_data["choices"][0]["delta"].get("content", "")
-                                if delta_text:
-                                    yield ChatCompletionChunkWrapper(content=delta_text, model=model)
-                            except Exception:
-                                pass
-        except Exception as e:
-            print(f"[LLMRouter] Stream error from Ollama ({e}), falling back to Groq stream...", flush=True)
-            yield from self._stream_groq(original_kwargs)
+        with httpx.Client(timeout=effective_timeout) as client:
+            with client.stream("POST", url, json=payload) as response:
+                if response.status_code != 200:
+                    raise RuntimeError(f"Ollama stream error: HTTP {response.status_code}")
+                for line in response.iter_lines():
+                    if not line or not line.startswith("data: "):
+                        continue
+                    raw_json = line[6:].strip()
+                    if raw_json == "[DONE]":
+                        break
+                    try:
+                        delta_text = json.loads(raw_json)["choices"][0]["delta"].get("content", "")
+                    except Exception:
+                        continue
+                    if delta_text:
+                        yield ChatCompletionChunkWrapper(content=delta_text, model=model)
 
     async def _stream_ollama_async(
-        self, endpoint: str, payload: Dict[str, Any], model: str, original_kwargs: Dict[str, Any], timeout: Optional[float] = None
+        self, endpoint: str, payload: Dict[str, Any], model: str, timeout: Optional[float] = None
     ) -> AsyncGenerator[ChatCompletionChunkWrapper, None]:
         url = f"{endpoint}/v1/chat/completions"
         effective_timeout = timeout if timeout is not None else float(settings.OLLAMA_TIMEOUT)
-        try:
-            async with httpx.AsyncClient(timeout=effective_timeout) as client:
-                async with client.stream("POST", url, json=payload) as response:
-                    if response.status_code != 200:
-                        raise RuntimeError(f"Ollama async stream error: HTTP {response.status_code}")
-                    async for line in response.aiter_lines():
-                        if not line:
-                            continue
-                        if line.startswith("data: "):
-                            raw_json = line[6:].strip()
-                            if raw_json == "[DONE]":
-                                break
-                            try:
-                                chunk_data = json.loads(raw_json)
-                                delta_text = chunk_data["choices"][0]["delta"].get("content", "")
-                                if delta_text:
-                                    yield ChatCompletionChunkWrapper(content=delta_text, model=model)
-                            except Exception:
-                                pass
-        except Exception as e:
-            print(f"[LLMRouter] Async stream error from Ollama ({e}), falling back to Groq...", flush=True)
-            fallback_kwargs = dict(original_kwargs)
-            fallback_kwargs["stream"] = True
-            groq_stream = await self._call_groq_async(fallback_kwargs)
-            async for chunk in groq_stream:
-                yield chunk
+        async with httpx.AsyncClient(timeout=effective_timeout) as client:
+            async with client.stream("POST", url, json=payload) as response:
+                if response.status_code != 200:
+                    raise RuntimeError(f"Ollama async stream error: HTTP {response.status_code}")
+                async for line in response.aiter_lines():
+                    if not line or not line.startswith("data: "):
+                        continue
+                    raw_json = line[6:].strip()
+                    if raw_json == "[DONE]":
+                        break
+                    try:
+                        delta_text = json.loads(raw_json)["choices"][0]["delta"].get("content", "")
+                    except Exception:
+                        continue
+                    if delta_text:
+                        yield ChatCompletionChunkWrapper(content=delta_text, model=model)
 
-    # ─── Internal Groq Fallback Helpers ──────────────────────────────────────
+    # ─── Internal Groq Helpers ───────────────────────────────────────────────
 
-    def _require_groq_key(
-        self, model: Optional[str], ollama_error: Optional[Exception]
-    ) -> None:
-        """Raise an error that says why Ollama was skipped when Groq cannot take over."""
-        if settings.get_groq_api_keys():
-            return
-        if ollama_error is not None:
-            why = f"Ollama model '{model}' failed ({type(ollama_error).__name__}: {ollama_error})"
+    def _raise_unavailable(self, groq_error: Optional[Exception]) -> None:
+        """Neither provider can answer: re-raise Groq's error, or say why nothing is set up."""
+        if groq_error is not None:
+            raise groq_error
+        status = self.get_ollama_status()
+        if not status.get("connected"):
+            why = f"Ollama is unreachable at {self.get_endpoint()} ({status.get('error')})"
         else:
-            status = self.get_ollama_status()
-            if not status.get("connected"):
-                why = f"Ollama is unreachable at {self.get_endpoint()} ({status.get('error')})"
-            else:
-                installed = ", ".join(m["name"] for m in status.get("models", [])) or "none"
-                why = (
-                    f"Ollama model '{self.get_selected_model() or '(none selected)'}' is not installed "
-                    f"(installed: {installed})"
-                )
-        raise RuntimeError(f"{why}, and no GROQ_API_KEY is configured as a fallback.")
+            installed = ", ".join(m["name"] for m in status.get("models", [])) or "none"
+            why = (
+                f"Ollama model '{self.get_selected_model() or '(none selected)'}' is not installed "
+                f"(installed: {installed})"
+            )
+        raise RuntimeError(f"No GROQ_API_KEY is configured, and the Ollama fallback cannot run: {why}.")
 
     @staticmethod
     def _groq_kwargs(kwargs: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
@@ -477,16 +477,25 @@ class LLMRouter:
         The call as Groq gets it, and its estimated size in tokens. The prompt is trimmed to
         LLM_MAX_INPUT_TOKENS and the answer capped at LLM_MAX_OUTPUT_TOKENS, so no call can exceed
         the free tier's per-request room; nothing that would be billed (service tiers) is sent.
+        Reasoning models (gpt-oss) think inside the same token budget, so they get
+        GROQ_REASONING_TOKENS of extra room and think at GROQ_REASONING_EFFORT.
         """
         call_kwargs = dict(kwargs)
         call_kwargs.pop("service_tier", None)
-        call_kwargs["model"] = settings.GROQ_MODEL
+        model = settings.GROQ_MODEL
+        call_kwargs["model"] = model
         call_kwargs["messages"] = clamp_messages(call_kwargs.get("messages") or [], settings.LLM_MAX_INPUT_TOKENS)
         cap = max(1, settings.LLM_MAX_OUTPUT_TOKENS)
-        call_kwargs["max_tokens"] = min(int(call_kwargs.get("max_tokens") or cap), cap)
-        if "qwen" in settings.GROQ_MODEL.lower():
+        max_tokens = min(int(call_kwargs.get("max_tokens") or cap), cap)
+        lowered = model.lower()
+        if "gpt-oss" in lowered:
+            max_tokens += max(0, settings.GROQ_REASONING_TOKENS)
+            if settings.GROQ_REASONING_EFFORT:
+                call_kwargs.setdefault("reasoning_effort", settings.GROQ_REASONING_EFFORT)
+        elif "qwen" in lowered:
             call_kwargs.setdefault("extra_body", {"reasoning_format": "hidden"})
-        est = estimate_messages_tokens(call_kwargs["messages"]) + call_kwargs["max_tokens"]
+        call_kwargs["max_tokens"] = max_tokens
+        est = estimate_messages_tokens(call_kwargs["messages"]) + max_tokens
         return call_kwargs, est
 
     def _call_groq_sync(self, kwargs: Dict[str, Any]) -> Any:
@@ -505,8 +514,7 @@ class LLMRouter:
         return await get_groq_key_manager().execute_async_with_fallback(_fn, est_tokens=est)
 
     def _stream_groq(self, kwargs: Dict[str, Any]):
-        # Call Groq directly through the key manager. Going through get_groq_client()
-        # would re-enter this router and could retry the Ollama stream that just failed.
+        # Call Groq directly through the key manager: get_groq_client() would re-enter this router.
         from app.ai.groq_client import get_groq_key_manager
         call_kwargs, est = self._groq_kwargs(kwargs)
         call_kwargs["stream"] = True
@@ -518,6 +526,14 @@ class LLMRouter:
         if not text:
             return ""
         return re.sub(r"<think>[\s\S]*?(?:</think>|$)", "", text).strip()
+
+    @staticmethod
+    def _think_text(text: str) -> str:
+        """The text inside <think> blocks (an unclosed one runs to the end)."""
+        if not text:
+            return ""
+        parts = re.findall(r"<think>([\s\S]*?)(?:</think>|$)", text)
+        return "\n\n".join(p.strip() for p in parts if p.strip())
 
 
 # Convenience Singleton Accessor

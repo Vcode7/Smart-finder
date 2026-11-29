@@ -1,17 +1,19 @@
 'use client';
 // src/app/knowledge/page.tsx — Knowledge Base browser for all authenticated users
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Database, Search, FileText, Video, Image, Music,
-  Loader2, Sparkles
+  Database, Search, FileText, Video, Image, Music, File,
+  Loader2, Sparkles, LayoutGrid, List, HardDrive, CircleCheck,
+  TriangleAlert, Folder, X, ArrowUpDown,
 } from 'lucide-react';
 import Sidebar from '@/components/layout/Sidebar';
 import DocumentMetadataModal from '@/components/modals/DocumentMetadataModal';
 import { useChatStore } from '@/store/chat';
 import { toast } from 'sonner';
 import { useWarmModels } from '@/hooks/useWarmModels';
+import { withBase } from '@/lib/base-path';
 
 interface KnowledgeSource {
   id: string;
@@ -21,17 +23,60 @@ interface KnowledgeSource {
   upload_date: string;
   processing_status: string;
   chunk_count: number;
+  kind?: string;
+  libraryName?: string;
+  duration_seconds?: number | null;
+  page_count?: number | null;
 }
 
-const TYPE_ICONS: Record<string, typeof FileText> = {
-  pdf: FileText, docx: FileText, doc: FileText, txt: FileText, md: FileText,
-  csv: FileText, xlsx: FileText, xls: FileText, json: FileText, pptx: FileText,
-  jpg: Image, jpeg: Image, png: Image, webp: Image, gif: Image, bmp: Image, heic: Image, tiff: Image,
-  mp4: Video, avi: Video, mov: Video, mkv: Video, webm: Video,
-  mp3: Music, wav: Music, m4a: Music, ogg: Music, flac: Music, aac: Music, opus: Music,
+type ResultCategory = 'document' | 'video' | 'image' | 'audio';
+type FileCategory = ResultCategory | 'other';
+type StatusGroup = 'ready' | 'processing' | 'failed' | 'other';
+type ViewMode = 'list' | 'grid';
+type SortKey = 'newest' | 'oldest' | 'name' | 'size';
+
+const EXT_CATEGORY: Record<string, ResultCategory> = {};
+const addExts = (cat: ResultCategory, exts: string) => exts.split(' ').forEach((e) => { EXT_CATEGORY[e] = cat; });
+addExts('document', 'pdf docx doc txt md csv xlsx xls json pptx ppt rtf odt html htm xml epub');
+addExts('image', 'jpg jpeg png webp gif bmp heic tiff tif svg');
+addExts('video', 'mp4 avi mov mkv webm m4v wmv flv');
+addExts('audio', 'mp3 wav m4a ogg flac aac opus wma');
+
+function categoryOf(s: KnowledgeSource): FileCategory {
+  if (s.kind === 'document' || s.kind === 'image' || s.kind === 'video' || s.kind === 'audio') return s.kind;
+  return EXT_CATEGORY[(s.file_type || '').toLowerCase()] || 'other';
+}
+
+function statusOf(s: KnowledgeSource): StatusGroup {
+  const st = (s.processing_status || '').toLowerCase();
+  if (st === 'completed') return 'ready';
+  if (st === 'uploaded' || st === 'processing' || st === 'queued' || st === 'pending') return 'processing';
+  if (st === 'failed' || st === 'error') return 'failed';
+  return 'other';
+}
+
+const CATEGORY_STYLE: Record<FileCategory, { icon: typeof FileText; color: string; label: string; plural: string }> = {
+  document: { icon: FileText, color: '#6366f1', label: 'Document', plural: 'Documents' },
+  video: { icon: Video, color: '#f43f5e', label: 'Video', plural: 'Videos' },
+  image: { icon: Image, color: '#10b981', label: 'Image', plural: 'Images' },
+  audio: { icon: Music, color: '#f59e0b', label: 'Audio', plural: 'Audio' },
+  other: { icon: File, color: '#94a3b8', label: 'Other', plural: 'Other' },
+};
+const CATEGORY_ORDER: FileCategory[] = ['document', 'image', 'video', 'audio', 'other'];
+
+const STATUS_STYLE: Record<StatusGroup, { label: string; color: string; bg: string }> = {
+  ready: { label: 'Ready', color: '#10b981', bg: 'rgba(16,185,129,0.12)' },
+  processing: { label: 'Processing', color: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
+  failed: { label: 'Failed', color: '#ef4444', bg: 'rgba(239,68,68,0.12)' },
+  other: { label: 'Other', color: '#94a3b8', bg: 'rgba(148,163,184,0.12)' },
 };
 
-type ResultCategory = 'document' | 'video' | 'image' | 'audio';
+const SORT_LABELS: Record<SortKey, string> = {
+  newest: 'Newest first', oldest: 'Oldest first', name: 'Name (A–Z)', size: 'Largest first',
+};
+
+const PAGE_SIZE = 60;
+const VIEW_KEY = 'kb-view-mode';
 
 interface LocalResult {
   id: string;
@@ -51,13 +96,6 @@ interface LocalResults {
   audio: LocalResult[];
 }
 
-const CATEGORY_STYLE: Record<ResultCategory, { icon: typeof FileText; color: string; label: string }> = {
-  document: { icon: FileText, color: 'var(--accent)', label: 'Document' },
-  video: { icon: Video, color: '#f43f5e', label: 'Video' },
-  image: { icon: Image, color: '#10b981', label: 'Image' },
-  audio: { icon: Music, color: '#f59e0b', label: 'Audio' },
-};
-
 function formatTime(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
@@ -66,12 +104,52 @@ function formatBytes(bytes?: number | null): string {
   if (!bytes) return '—';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatDate(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function StatusBadge({ source }: { source: KnowledgeSource }) {
+  const g = statusOf(source);
+  const st = STATUS_STYLE[g];
+  return (
+    <span className="text-[11px] font-semibold px-2 py-1 rounded-full whitespace-nowrap capitalize"
+      style={{ color: st.color, background: st.bg }}>
+      {g === 'other' ? source.processing_status : st.label}
+    </span>
+  );
+}
+
+/** Thumbnail for card view; falls back to the type icon when the backend has none. */
+function CardThumb({ source, category }: { source: KnowledgeSource; category: FileCategory }) {
+  const [failed, setFailed] = useState(category === 'audio' || category === 'other');
+  const style = CATEGORY_STYLE[category];
+  const Icon = style.icon;
+  return (
+    <div className="relative aspect-video w-full overflow-hidden flex items-center justify-center"
+      style={{ background: `color-mix(in srgb, ${style.color} 10%, var(--bg-active))` }}>
+      {!failed ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src={withBase(`/api/knowledge/${source.id}/thumbnail`)} alt="" loading="lazy"
+          className="w-full h-full object-cover" onError={() => setFailed(true)} />
+      ) : (
+        <Icon className="w-10 h-10" style={{ color: style.color, opacity: 0.7 }} />
+      )}
+      <span className="absolute top-2 left-2 text-[10px] uppercase font-bold px-1.5 py-0.5 rounded"
+        style={{ background: 'rgba(0,0,0,0.55)', color: '#fff' }}>{source.file_type || '?'}</span>
+    </div>
+  );
 }
 
 export default function KnowledgePage() {
   useWarmModels();
   const [sources, setSources] = useState<KnowledgeSource[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [results, setResults] = useState<LocalResults | null>(null);
@@ -79,11 +157,40 @@ export default function KnowledgePage() {
   const [inspect, setInspect] = useState<{ id: string; t?: number } | null>(null);
   const { setSearchMode, addContextItem } = useChatStore();
 
+  // Browse filters
+  const [categoryFilter, setCategoryFilter] = useState<FileCategory | 'all'>('all');
+  const [extFilter, setExtFilter] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusGroup | 'all'>('all');
+  const [libraryFilter, setLibraryFilter] = useState<string>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('newest');
+  // The toolbar renders only after the client-side fetch, so reading storage here cannot cause a hydration mismatch.
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    try {
+      return typeof window !== 'undefined' && localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  // "Show more" paging restarts whenever the filters change
+  const filterKey = [categoryFilter, extFilter, statusFilter, libraryFilter, sortKey, searchQuery].join('|');
+  const [paging, setPaging] = useState({ key: filterKey, count: PAGE_SIZE });
+  const visibleCount = paging.key === filterKey ? paging.count : PAGE_SIZE;
+
+  const changeView = (mode: ViewMode) => {
+    setViewMode(mode);
+    try { localStorage.setItem(VIEW_KEY, mode); } catch { /* storage unavailable */ }
+  };
+
   useEffect(() => {
     let current = true;
     fetch('/api/knowledge')
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => { if (current && data) setSources(data.sources || []); })
+      .then((data) => {
+        if (current && data) {
+          setSources(data.sources || []);
+          setTotal(data.total ?? (data.sources || []).length);
+        }
+      })
       .catch(() => { if (current) toast.error('Could not load knowledge sources'); })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
@@ -135,16 +242,76 @@ export default function KnowledgePage() {
         .sort((a, b) => b.relevanceScore - a.relevanceScore)
     : [];
 
-  const filteredSources = sources.filter((s) =>
-    s.original_name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // ── Analysis over everything loaded ──────────────────────────────────────────
+  const stats = useMemo(() => {
+    const byCategory: Record<FileCategory, number> = { document: 0, image: 0, video: 0, audio: 0, other: 0 };
+    const byStatus: Record<StatusGroup, number> = { ready: 0, processing: 0, failed: 0, other: 0 };
+    const byExt = new Map<string, { count: number; category: FileCategory }>();
+    const libraries = new Map<string, number>();
+    let bytes = 0;
+    let chunks = 0;
+    for (const s of sources) {
+      const cat = categoryOf(s);
+      byCategory[cat]++;
+      byStatus[statusOf(s)]++;
+      const ext = (s.file_type || 'unknown').toLowerCase();
+      const prev = byExt.get(ext);
+      byExt.set(ext, { count: (prev?.count ?? 0) + 1, category: cat });
+      if (s.libraryName) libraries.set(s.libraryName, (libraries.get(s.libraryName) ?? 0) + 1);
+      bytes += s.file_size || 0;
+      chunks += s.chunk_count || 0;
+    }
+    const extensions = [...byExt.entries()]
+      .map(([ext, v]) => ({ ext, ...v }))
+      .sort((a, b) => b.count - a.count || a.ext.localeCompare(b.ext));
+    return { byCategory, byStatus, extensions, libraries, bytes, chunks };
+  }, [sources]);
+
+  // ── Filtering + sorting ──────────────────────────────────────────────────────
+  const filteredSources = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = sources.filter((s) => {
+      if (q && !s.original_name.toLowerCase().includes(q)) return false;
+      if (categoryFilter !== 'all' && categoryOf(s) !== categoryFilter) return false;
+      if (extFilter && (s.file_type || 'unknown').toLowerCase() !== extFilter) return false;
+      if (statusFilter !== 'all' && statusOf(s) !== statusFilter) return false;
+      if (libraryFilter !== 'all' && s.libraryName !== libraryFilter) return false;
+      return true;
+    });
+    const time = (s: KnowledgeSource) => new Date(s.upload_date || 0).getTime() || 0;
+    list.sort((a, b) => {
+      switch (sortKey) {
+        case 'oldest': return time(a) - time(b);
+        case 'name': return a.original_name.localeCompare(b.original_name, undefined, { numeric: true, sensitivity: 'base' });
+        case 'size': return (b.file_size || 0) - (a.file_size || 0);
+        default: return time(b) - time(a);
+      }
+    });
+    return list;
+  }, [sources, searchQuery, categoryFilter, extFilter, statusFilter, libraryFilter, sortKey]);
+
+  const visibleSources = filteredSources.slice(0, visibleCount);
+  const filtersActive = categoryFilter !== 'all' || extFilter !== null || statusFilter !== 'all' || libraryFilter !== 'all';
+  const clearFilters = () => {
+    setCategoryFilter('all'); setExtFilter(null); setStatusFilter('all'); setLibraryFilter('all');
+  };
+
+  const pickCategory = (cat: FileCategory | 'all') => {
+    setCategoryFilter((prev) => (prev === cat && cat !== 'all' ? 'all' : cat));
+    setExtFilter(null);
+  };
+  const pickExt = (ext: string) => setExtFilter((prev) => (prev === ext ? null : ext));
+
+  const readyPct = sources.length ? Math.round((stats.byStatus.ready / sources.length) * 100) : 0;
+  const presentCategories = CATEGORY_ORDER.filter((c) => stats.byCategory[c] > 0);
+  const selectStyle = { background: 'var(--bg-elevated)', border: '1px solid var(--border)', color: 'var(--text-primary)' };
 
   return (
     <div className="flex flex-col md:flex-row h-dvh overflow-hidden" style={{ background: 'var(--bg-base)' }}>
       <Sidebar />
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-6 py-8">
-          <div className="mb-8">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+          <div className="mb-6">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-10 h-10 rounded-2xl flex items-center justify-center"
                 style={{ background: 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)' }}>
@@ -180,6 +347,90 @@ export default function KnowledgePage() {
               </div>
             </form>
           </div>
+
+          {/* Analysis */}
+          {!loading && sources.length > 0 && (
+            <div className="mb-6 space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {[
+                  { icon: Database, label: 'Total files', value: total.toLocaleString(),
+                    sub: total > sources.length ? `${sources.length.toLocaleString()} loaded` : `${presentCategories.length} file categories` },
+                  { icon: HardDrive, label: 'Total size', value: formatBytes(stats.bytes),
+                    sub: `${stats.chunks.toLocaleString()} indexed chunks` },
+                  { icon: CircleCheck, label: 'Ready to search', value: `${readyPct}%`,
+                    sub: `${stats.byStatus.ready.toLocaleString()} of ${sources.length.toLocaleString()} files` },
+                  stats.byStatus.failed > 0
+                    ? { icon: TriangleAlert, label: 'Needs attention', value: stats.byStatus.failed.toLocaleString(),
+                        sub: `${stats.byStatus.processing} still processing` }
+                    : { icon: Folder, label: 'Libraries', value: String(stats.libraries.size || 1),
+                        sub: `${stats.byStatus.processing} still processing` },
+                ].map((t) => (
+                  <div key={t.label} className="p-4 rounded-2xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+                    <div className="flex items-center gap-2 mb-2">
+                      <t.icon className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />
+                      <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t.label}</span>
+                    </div>
+                    <div className="text-2xl font-bold tabular-nums" style={{ color: 'var(--text-primary)' }}>{t.value}</div>
+                    <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{t.sub}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Type breakdown */}
+              <div className="p-4 rounded-2xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Files by type</h2>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Click a type to filter</span>
+                </div>
+                <div className="flex h-2.5 rounded-full overflow-hidden mb-4 gap-0.5" style={{ background: 'var(--bg-active)' }}>
+                  {presentCategories.map((c) => (
+                    <div key={c} title={`${CATEGORY_STYLE[c].plural}: ${stats.byCategory[c]}`}
+                      style={{ width: `${(stats.byCategory[c] / sources.length) * 100}%`, background: CATEGORY_STYLE[c].color }} />
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mb-4">
+                  {presentCategories.map((c) => {
+                    const st = CATEGORY_STYLE[c];
+                    const active = categoryFilter === c;
+                    const n = stats.byCategory[c];
+                    return (
+                      <button key={c} type="button" onClick={() => pickCategory(c)} aria-pressed={active}
+                        className="flex items-center gap-3 p-3 rounded-xl text-left transition-all hover:bg-[var(--bg-hover)]"
+                        style={{ border: `1px solid ${active ? st.color : 'var(--border)'}`,
+                          background: active ? `color-mix(in srgb, ${st.color} 10%, transparent)` : undefined }}>
+                        <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                          style={{ background: `color-mix(in srgb, ${st.color} 15%, transparent)` }}>
+                          <st.icon className="w-4 h-4" style={{ color: st.color }} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-lg font-bold leading-tight tabular-nums" style={{ color: 'var(--text-primary)' }}>{n.toLocaleString()}</div>
+                          <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                            {st.plural} · {Math.round((n / sources.length) * 100)}%
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {stats.extensions.map(({ ext, count, category }) => {
+                    const active = extFilter === ext;
+                    const color = CATEGORY_STYLE[category].color;
+                    return (
+                      <button key={ext} type="button" onClick={() => pickExt(ext)} aria-pressed={active}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-all hover:bg-[var(--bg-hover)]"
+                        style={{ border: `1px solid ${active ? color : 'var(--border)'}`, color: 'var(--text-secondary)',
+                          background: active ? `color-mix(in srgb, ${color} 12%, transparent)` : undefined }}>
+                        <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
+                        <span className="uppercase">.{ext}</span>
+                        <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Search Results */}
           {results && (
@@ -233,26 +484,113 @@ export default function KnowledgePage() {
             </div>
           )}
 
-          {/* Source List */}
+          {/* Source browser */}
           {loading ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--accent)' }} />
             </div>
           ) : (
             <div>
-              <h2 className="text-sm font-semibold mb-3 flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
-                <Database className="w-4 h-4" />
-                All Knowledge Sources ({filteredSources.length})
-              </h2>
+              {/* Toolbar */}
+              <div className="flex flex-col gap-3 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
+                    <Database className="w-4 h-4" />
+                    {filtersActive || searchQuery.trim()
+                      ? `Showing ${filteredSources.length.toLocaleString()} of ${sources.length.toLocaleString()} sources`
+                      : `All Knowledge Sources (${sources.length.toLocaleString()})`}
+                  </h2>
+                  <div className="flex items-center gap-1 p-1 rounded-xl" role="group" aria-label="View mode"
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+                    {([['list', List, 'List view'], ['grid', LayoutGrid, 'Card view']] as const).map(([mode, Icon, label]) => (
+                      <button key={mode} type="button" onClick={() => changeView(mode)} aria-pressed={viewMode === mode} title={label}
+                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
+                        style={viewMode === mode
+                          ? { background: 'var(--accent-muted)', color: 'var(--accent)' }
+                          : { color: 'var(--text-muted)' }}>
+                        <Icon className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">{mode === 'list' ? 'List' : 'Cards'}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Category tabs */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['all', ...presentCategories] as const).map((c) => {
+                      const active = categoryFilter === c;
+                      const label = c === 'all' ? 'All' : CATEGORY_STYLE[c].plural;
+                      const n = c === 'all' ? sources.length : stats.byCategory[c];
+                      return (
+                        <button key={c} type="button" onClick={() => pickCategory(c)} aria-pressed={active}
+                          className="px-3 py-1.5 rounded-full text-xs font-medium transition-all"
+                          style={active
+                            ? { background: 'var(--accent)', color: '#fff', border: '1px solid var(--accent)' }
+                            : { background: 'var(--bg-elevated)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+                          {label} <span className="opacity-70 tabular-nums">{n}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                    <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusGroup | 'all')}
+                      aria-label="Filter by status" className="px-3 py-1.5 rounded-lg text-xs outline-none" style={selectStyle}>
+                      <option value="all">All statuses</option>
+                      {(['ready', 'processing', 'failed', 'other'] as StatusGroup[])
+                        .filter((g) => stats.byStatus[g] > 0)
+                        .map((g) => <option key={g} value={g}>{STATUS_STYLE[g].label} ({stats.byStatus[g]})</option>)}
+                    </select>
+                    {stats.libraries.size > 1 && (
+                      <select value={libraryFilter} onChange={(e) => setLibraryFilter(e.target.value)}
+                        aria-label="Filter by library" className="px-3 py-1.5 rounded-lg text-xs outline-none" style={selectStyle}>
+                        <option value="all">All libraries</option>
+                        {[...stats.libraries.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+                          .map(([name, n]) => <option key={name} value={name}>{name} ({n})</option>)}
+                      </select>
+                    )}
+                    <div className="relative flex items-center">
+                      <ArrowUpDown className="absolute left-2.5 w-3 h-3 pointer-events-none" style={{ color: 'var(--text-muted)' }} />
+                      <select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}
+                        aria-label="Sort" className="pl-7 pr-3 py-1.5 rounded-lg text-xs outline-none" style={selectStyle}>
+                        {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => <option key={k} value={k}>{SORT_LABELS[k]}</option>)}
+                      </select>
+                    </div>
+                    {filtersActive && (
+                      <button type="button" onClick={clearFilters}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all hover:bg-[var(--bg-hover)]"
+                        style={{ color: 'var(--accent)' }}>
+                        <X className="w-3 h-3" /> Clear filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {extFilter && (
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    File type: <span className="font-semibold uppercase" style={{ color: 'var(--text-primary)' }}>.{extFilter}</span>
+                  </div>
+                )}
+              </div>
+
               {filteredSources.length === 0 ? (
                 <div className="text-center py-16">
                   <Sparkles className="w-10 h-10 mx-auto mb-3 opacity-30" style={{ color: 'var(--text-muted)' }} />
-                  <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No knowledge sources available yet.</p>
+                  <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                    {sources.length === 0 ? 'No knowledge sources available yet.' : 'No sources match these filters.'}
+                  </p>
+                  {sources.length > 0 && filtersActive && (
+                    <button type="button" onClick={clearFilters} className="mt-3 text-xs font-medium" style={{ color: 'var(--accent)' }}>
+                      Clear filters
+                    </button>
+                  )}
                 </div>
-              ) : (
+              ) : viewMode === 'list' ? (
                 <div className="space-y-2">
-                  {filteredSources.map((source, i) => {
-                    const TypeIcon = TYPE_ICONS[source.file_type] || FileText;
+                  {visibleSources.map((source, i) => {
+                    const cat = categoryOf(source);
+                    const st = CATEGORY_STYLE[cat];
                     return (
                       <motion.button key={source.id} type="button" onClick={() => setInspect({ id: source.id })}
                         initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
@@ -260,34 +598,74 @@ export default function KnowledgePage() {
                         className="w-full text-left flex items-center gap-3 p-4 rounded-2xl transition-all hover:bg-[var(--bg-hover)]"
                         style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
                         <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                          style={{ background: 'var(--accent-muted)' }}>
-                          <TypeIcon className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                          style={{ background: `color-mix(in srgb, ${st.color} 15%, transparent)` }}>
+                          <st.icon className="w-4 h-4" style={{ color: st.color }} />
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium truncate" style={{ color: 'var(--text-primary)' }}>{source.original_name}</p>
-                          <div className="flex items-center gap-2 mt-0.5">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                             <span className="text-[10px] uppercase font-bold px-1.5 py-0.5 rounded"
                               style={{ background: 'var(--bg-active)', color: 'var(--text-muted)' }}>{source.file_type}</span>
-                            <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                              {formatBytes(source.file_size)}
-                            </span>
+                            <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{formatBytes(source.file_size)}</span>
                             {source.chunk_count > 0 && (
-                              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                                {source.chunk_count} chunks
+                              <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{source.chunk_count} chunks</span>
+                            )}
+                            {formatDate(source.upload_date) && (
+                              <span className="text-[10px] hidden sm:inline" style={{ color: 'var(--text-muted)' }}>{formatDate(source.upload_date)}</span>
+                            )}
+                            {source.libraryName && (
+                              <span className="text-[10px] hidden sm:inline-flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                                <Folder className="w-3 h-3" />{source.libraryName}
                               </span>
                             )}
                           </div>
                         </div>
-                        <span className={`text-[11px] font-semibold px-2 py-1 rounded-full ${
-                          source.processing_status === 'completed' ? 'text-emerald-400' : 'text-amber-400'
-                        }`} style={{
-                          background: source.processing_status === 'completed' ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)'
-                        }}>
-                          {source.processing_status === 'completed' ? 'Ready' : source.processing_status}
-                        </span>
+                        <StatusBadge source={source} />
                       </motion.button>
                     );
                   })}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {visibleSources.map((source, i) => {
+                    const cat = categoryOf(source);
+                    return (
+                      <motion.button key={source.id} type="button" onClick={() => setInspect({ id: source.id })}
+                        initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+                        transition={{ delay: Math.min(i, 20) * 0.02 }}
+                        className="text-left flex flex-col rounded-2xl overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-lg"
+                        style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+                        <CardThumb source={source} category={cat} />
+                        <div className="p-3 flex flex-col gap-2 flex-1">
+                          <p className="text-sm font-medium line-clamp-2 break-words" title={source.original_name}
+                            style={{ color: 'var(--text-primary)' }}>{source.original_name}</p>
+                          <div className="flex flex-wrap items-center gap-x-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <span>{formatBytes(source.file_size)}</span>
+                            {source.chunk_count > 0 && <span>· {source.chunk_count} chunks</span>}
+                            {typeof source.duration_seconds === 'number' && source.duration_seconds > 0 && (
+                              <span>· {formatTime(source.duration_seconds)}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center justify-between gap-2 mt-auto pt-1">
+                            <span className="text-[11px] truncate flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
+                              {source.libraryName ? <><Folder className="w-3 h-3 flex-shrink-0" />{source.libraryName}</> : formatDate(source.upload_date)}
+                            </span>
+                            <StatusBadge source={source} />
+                          </div>
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {filteredSources.length > visibleCount && (
+                <div className="flex justify-center mt-6">
+                  <button type="button" onClick={() => setPaging({ key: filterKey, count: visibleCount + PAGE_SIZE })}
+                    className="px-5 py-2 rounded-xl text-sm font-medium transition-all hover:bg-[var(--bg-hover)]"
+                    style={{ border: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
+                    Show more ({(filteredSources.length - visibleCount).toLocaleString()} remaining)
+                  </button>
                 </div>
               )}
             </div>

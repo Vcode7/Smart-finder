@@ -22,6 +22,8 @@ class FakeLLM:
         self.plan = plan or {"search_local": True, "search_internet": False, "search_query": "goa trip",
                              "use_existing_sources": False, "depth": "snippet"}
         self.chat = SimpleNamespace(completions=self)
+        self.answer = "Here is the answer [1]."
+        self.answer_reasoning = None      # what a reasoning model thought before the answer
 
     async def create(self, **kwargs):
         self.calls.append(kwargs)
@@ -38,7 +40,10 @@ class FakeLLM:
             n = len(re.findall(r"^Finding \d+:", kwargs["messages"][1]["content"], re.MULTILINE))
             text = json.dumps({"title": "Goa Trip Findings", "headings": [f"Heading {i + 1}" for i in range(n)]})
         else:
-            text = "Here is the answer [1]."
+            text = self.answer
+            reasoning = self.answer_reasoning
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text, reasoning=reasoning))],
+                                   usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5, total_tokens=15))
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))],
                                usage=SimpleNamespace(prompt_tokens=10, completion_tokens=5, total_tokens=15))
 
@@ -109,6 +114,29 @@ def test_the_ai_searches_when_the_plan_says_so(admin_client, llm, searches):
     assert "goa.txt" in answer_call["messages"][-1]["content"]
     msgs = admin_client.get(f"/api/chats/{chat_id}").json()["messages"]
     assert msgs[1]["meta"]["plan"]["search_local"] is True
+
+
+def test_thinking_is_kept_apart_from_the_answer(admin_client, llm, searches):
+    llm.answer = "<think>check the tags too</think>Here is the answer [1]."
+    llm.answer_reasoning = "Thinking Process: read source 1 first."
+    chat_id = new_chat(admin_client)
+    done = ask(admin_client, chat_id, message="what did we do on the goa trip?")[-1]
+    msg = done["assistantMessage"]
+    assert msg["content"] == "Here is the answer [1]."
+    assert "read source 1 first" in msg["meta"]["thinking"] and "check the tags too" in msg["meta"]["thinking"]
+    stored = admin_client.get(f"/api/chats/{chat_id}").json()["messages"][1]
+    assert "read source 1 first" in stored["meta"]["thinking"]
+
+
+def test_a_model_that_only_thought_does_not_show_its_thinking_as_the_answer(admin_client, llm, searches):
+    # Ollama's router puts the reasoning in content when the model spent its budget thinking
+    llm.answer = llm.answer_reasoning = "Thinking Process: Analyze the Request ..."
+    chat_id = new_chat(admin_client)
+    msg = ask(admin_client, chat_id, message="what did we do on the goa trip?")[-1]["assistantMessage"]
+    assert "Thinking Process" not in msg["content"]
+    assert msg["content"].startswith("I could not write an answer")
+    assert msg["meta"]["thinking"].startswith("Thinking Process")
+    assert any("thinking" in w for w in msg["meta"]["warnings"])
 
 
 def test_no_search_for_small_talk(admin_client, llm, searches):

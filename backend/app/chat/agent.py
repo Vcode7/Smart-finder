@@ -273,16 +273,22 @@ def citations_for(reading: Reading) -> List[Dict[str, Any]]:
     return cites
 
 
+THINKING_CHARS = 12000      # reasoning kept with an answer (shown folded under "Thinking Process")
+
+
 async def write_answer(message: str, reading: Reading, history: List[Dict[str, Any]],
-                       usage: Dict[str, int]) -> str:
+                       usage: Dict[str, int]) -> Tuple[str, str]:
+    """(answer, the model's thinking). A model that only thought gives an empty answer."""
     if reading.sources:
         system = ANSWER_SYSTEM + (ATTACHMENT_RULE if any(s.is_attachment for s in reading.sources) else "")
         user = f"SOURCES:\n{reading.body}\n\nQUESTION: {message}"
     else:
         system, user = NO_SOURCES_SYSTEM, message
     messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": user}]
-    return await complete("", "", settings.LLM_MAX_OUTPUT_TOKENS, messages=messages, usage=usage,
-                          temperature=0.3, timeout=ANSWER_TIMEOUT)
+    thinking: List[str] = []
+    answer = await complete("", "", settings.LLM_MAX_OUTPUT_TOKENS, messages=messages, usage=usage,
+                            temperature=0.3, timeout=ANSWER_TIMEOUT, thinking=thinking)
+    return answer, "\n\n".join(thinking)[:THINKING_CHARS]
 
 
 def _message_out(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -397,12 +403,16 @@ async def run_ask(*, chat: Dict[str, Any], user: Dict[str, Any], message: str, i
 
     # 5. write
     await status("writing", "Writing the answer")
+    thinking = ""
     try:
-        content = await write_answer(message, reading, history, usage)
+        content, thinking = await write_answer(message, reading, history, usage)
     except Exception as e:
         print(f"[ChatAgent] answer failed: {type(e).__name__}: {e}")
         content = ""
         warnings.append(f"The answer could not be written because {failure_reason(e)}.")
+    if not content and thinking:
+        warnings.append("The model used its whole answer length thinking and wrote no answer; "
+                        "its thinking is shown above.")
     if not content:
         content = ("I could not write an answer just now. " +
                    ("Please try again in a minute." if warnings else "Please rephrase the question."))
@@ -410,6 +420,8 @@ async def run_ask(*, chat: Dict[str, Any], user: Dict[str, Any], message: str, i
     citations = citations_for(reading)
     meta = {"plan": plan, "warnings": warnings, "usage": usage,
             "partsRead": reading.parts_read, "sourcesUsed": len(reading.sources)}
+    if thinking:
+        meta["thinking"] = thinking
     assistant_now = iso_now()
     assistant = {"id": str(uuid.uuid4()), "role": "assistant", "content": content, "citations": citations,
                  "meta": meta, "created_at": assistant_now}

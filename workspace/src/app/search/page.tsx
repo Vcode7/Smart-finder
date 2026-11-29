@@ -826,7 +826,8 @@ export default function SmartSearchPage() {
           { id: mData.userMessage.id, role: 'user', content: mData.userMessage.content, createdAt: new Date().toISOString() },
           {
             id: mData.assistantMessage.id, role: 'assistant', content: mData.assistantMessage.content,
-            citations: mData.assistantMessage.citations || [], createdAt: new Date().toISOString(),
+            citations: mData.assistantMessage.citations || [], meta: mData.assistantMessage.meta,
+            createdAt: new Date().toISOString(),
           },
         ]);
       }

@@ -23,6 +23,25 @@ def strip_think(text: str) -> str:
     return _THINK.sub("", text or "").strip()
 
 
+def split_thinking(completion: Any) -> Tuple[str, str]:
+    """
+    (answer, thinking) of a completion. Thinking comes from `message.reasoning` (Groq gpt-oss,
+    Ollama) and from <think> blocks. When the model only thought (the router then puts the
+    reasoning in `content`), the answer is "".
+    """
+    message = completion.choices[0].message
+    raw = getattr(message, "content", None) or ""
+    reasoning = (getattr(message, "reasoning", None) or "").strip()
+    inline = "\n\n".join(m.group(1).strip() for m in re.finditer(r"<think>(.*?)(?:</think>|$)", raw,
+                                                                re.IGNORECASE | re.DOTALL) if m.group(1).strip())
+    answer = strip_think(raw)
+    if reasoning and answer == reasoning:
+        answer = ""
+    if inline and inline not in reasoning:
+        reasoning = f"{reasoning}\n\n{inline}".strip()
+    return answer, reasoning
+
+
 def extract_json(raw: str, key: str) -> Dict[str, Any]:
     """
     The JSON object holding `key` in a model answer, or {}. Models sometimes think out loud, wrap
@@ -66,10 +85,15 @@ async def complete(system: str, user: str, max_tokens: int, *,
                    temperature: float = 0.2,
                    timeout: float = 60.0,
                    retries: int = 2,
-                   max_wait: float = 20.0) -> str:
+                   max_wait: float = 20.0,
+                   thinking: Optional[List[str]] = None) -> str:
     """
     The model's answer to `system` + `user` (or to `messages`, when given). Raises when the call
     fails after its retries; an empty answer is returned as "".
+
+    With `thinking` (a list), the model's reasoning is appended to it and never returned as the
+    answer: a model that only thought answers "". Without it, such reasoning is returned as the
+    answer (callers that dig JSON out of it rely on that).
     """
     if client is None:
         from app.ai import groq_client       # looked up per call, so tests can swap the client
@@ -82,7 +106,12 @@ async def complete(system: str, user: str, max_tokens: int, *,
         try:
             completion = await client.chat.completions.create(
                 messages=msgs, max_tokens=max_tokens, temperature=temperature, stream=False, timeout=timeout)
-            answer = strip_think(completion.choices[0].message.content or "")
+            if thinking is None:
+                answer = strip_think(completion.choices[0].message.content or "")
+            else:
+                answer, reasoning = split_thinking(completion)
+                if reasoning:
+                    thinking.append(reasoning)
             if usage is not None:
                 pt, ct = usage_of(completion, msgs, answer)
                 usage["calls"] = usage.get("calls", 0) + 1

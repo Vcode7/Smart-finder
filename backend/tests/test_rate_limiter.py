@@ -96,6 +96,8 @@ def test_router_caps_groq_calls(monkeypatch):
     from app.ai.llm_router import LLMRouter
     monkeypatch.setattr(settings, "LLM_MAX_INPUT_TOKENS", 500)
     monkeypatch.setattr(settings, "LLM_MAX_OUTPUT_TOKENS", 300)
+    # A model without thinking: gpt-oss gets GROQ_REASONING_TOKENS on top (test_llm_router)
+    monkeypatch.setattr(settings, "GROQ_MODEL", "llama-3.3-70b-versatile")
     kwargs, est = LLMRouter._groq_kwargs({
         "messages": [{"role": "user", "content": "a " * 5000}], "max_tokens": 2048, "service_tier": "flex"})
     assert kwargs["max_tokens"] == 300
