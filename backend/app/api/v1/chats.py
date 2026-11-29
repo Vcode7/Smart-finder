@@ -1,25 +1,29 @@
+import asyncio
 import uuid
 import json
 import datetime
-from pathlib import PurePosixPath
-from typing import Dict, Any, List, Optional
-from fastapi import APIRouter, HTTPException, Depends
+from typing import Dict, Any, List, Set
+from fastapi import APIRouter, HTTPException, Depends, Request
+from fastapi.responses import Response, StreamingResponse
 
 from fastapi.concurrency import run_in_threadpool
 
-from app.core.config import settings
 from app.database.session import db_get, db_all, db_run, get_db_context
 from app.api.deps import require_auth
-from app.core.access import can_access_library, can_access_source
-from app.schemas.chat import ChatCreate, ChatUpdate, MessageCreate
-from app.search.constants import tokenize
+from app.schemas.chat import ChatCreate, ChatUpdate, MessageCreate, ReportExport
+from app.chat.sources import (
+    CONTEXT_ITEM_CHARS, context_fields, context_rows, expand_local_context, source_location,
+)
 
 router = APIRouter(prefix="/chats", tags=["chats"])
 
-CONTEXT_TYPES = ("document", "video", "image", "audio", "web")
 HISTORY_MESSAGES = 8          # most recent turns sent to the LLM
-CONTEXT_ITEM_CHARS = 1800     # expanded text per context item
 CONTEXT_TOTAL_CHARS = 9000    # all context items together
+
+_context_fields = context_fields
+_expand_local_context = expand_local_context
+_source_location = source_location
+
 
 def iso_now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -33,150 +37,6 @@ def _chat_row(chat: Dict[str, Any]) -> Dict[str, Any]:
     out["updatedAt"] = chat.get("updated_at")
     return out
 
-
-def _context_type(raw: Any) -> str:
-    ctype = str(raw or "document")
-    return ctype if ctype in CONTEXT_TYPES else "document"
-
-
-def _context_fields(it: Dict[str, Any], fallback_id: str) -> tuple:
-    """(type, ref_id, score, snippet, metadata_json) of a client-sent context item."""
-    ctype = _context_type(it.get("type"))
-    ref_id = str(it.get("refId") or it.get("sourceId") or it.get("id") or fallback_id)
-    meta = it.get("metadata")
-    meta = dict(meta) if isinstance(meta, dict) else {}
-    if "title" not in meta and it.get("title"):
-        meta["title"] = it.get("title")
-    try:
-        score = float(it.get("relevanceScore"))
-    except (TypeError, ValueError):
-        score = 0.8
-    snippet = it.get("snippet")
-    return ctype, ref_id, score, snippet if isinstance(snippet, str) else "", json.dumps(meta)
-
-
-def _pick_passages(rows: List[Dict[str, Any]], question: str) -> str:
-    """The passages sharing most words with the question, in document order on ties."""
-    q_tokens = set(tokenize(question))
-
-    def overlap(text: str) -> int:
-        return len(q_tokens & set(tokenize(text))) if q_tokens else 0
-
-    ranked = sorted(enumerate(rows), key=lambda ir: (-overlap(ir[1]["text"]), ir[0]))
-    picked, used = [], 0
-    for _, r in ranked[:6]:
-        text = (r["text"] or "").strip()
-        if used + len(text) > CONTEXT_ITEM_CHARS and picked:
-            break
-        page = f"(page {r['page']}) " if r.get("page") else ""
-        picked.append(page + text)
-        used += len(text)
-    return "\n".join(picked)[:CONTEXT_ITEM_CHARS]
-
-
-def _expand_library_context(source_id: str, start: Any, question: str) -> Optional[str]:
-    """Context from a folder library; None when the source isn't in one."""
-    from app.library.manager import get_library_manager
-    found = get_library_manager().find_source(source_id)
-    if not found:
-        return None
-    lib, src = found
-    if start is not None:
-        try:
-            t = float(start)
-            segs = lib.db.all(
-                "SELECT text FROM transcript_segments WHERE source_id = ? AND ts_end >= ? AND ts_start <= ? "
-                "ORDER BY ts_start", (src["id"], max(0.0, t - 30.0), t + 90.0))
-            if segs:
-                return " ".join(s["text"] for s in segs)[:CONTEXT_ITEM_CHARS]
-        except (TypeError, ValueError):
-            pass
-    rows = lib.db.all(
-        "SELECT text, page FROM chunks WHERE source_id = ? AND kind != 'title' ORDER BY ord LIMIT 400", (src["id"],))
-    return _pick_passages(rows, question) if rows else ""
-
-
-def _source_location(ref_id: str, meta: Dict[str, Any], user: Optional[Dict[str, Any]] = None) -> Optional[str]:
-    """'<library> › <folder>' of a local item (folder names often say the event or place)."""
-    from app.library.manager import get_library_manager
-    source_id = str(meta.get("sourceId") or ref_id or "").removeprefix("src-")
-    found = get_library_manager().find_source(source_id) if source_id else None
-    if found and user is not None and not can_access_library(user, found[0].id):
-        return None
-    if found:
-        lib, src = found
-        library, rel = lib.name, src["rel_path"]
-    elif meta.get("relPath"):
-        library, rel = meta.get("libraryName") or "", str(meta["relPath"])
-    else:
-        return None
-    folder = str(PurePosixPath(rel.replace("\\", "/")).parent)
-    folder = "" if folder == "." else folder
-    if not folder:
-        return f"{library} (top level)" if library else None
-    return f"{library} › {folder}" if library else folder
-
-
-def _expand_local_context(ref_id: str, meta: Dict[str, Any], question: str,
-                          user: Optional[Dict[str, Any]] = None) -> str:
-    """
-    Fuller text for a local knowledge-base item: the source's passages that best match
-    the question (documents/images) or the transcript window around the matched time
-    (audio/video). Returns "" for internet items, unknown sources, or sources that
-    are not shared with `user`.
-    """
-    source_id = str(meta.get("sourceId") or ref_id or "").removeprefix("src-")
-    if not source_id:
-        return ""
-    if user is not None and not can_access_source(user, source_id):
-        return ""
-    start = meta.get("startTime", meta.get("timestamp"))
-    library_text = _expand_library_context(source_id, start, question)
-    if library_text is not None:
-        return library_text
-    if not db_get("SELECT 1 FROM knowledge_sources WHERE id = ?", (source_id,)):
-        return ""
-
-    transcripts = []
-    if start is not None:
-        try:
-            start_f = float(start)
-            transcripts = db_all(
-                """SELECT text FROM video_transcripts
-                   WHERE source_id = ? AND end_time >= ? AND start_time <= ?
-                   ORDER BY start_time ASC""",
-                (source_id, max(0.0, start_f - 30.0), start_f + 90.0)
-            )
-        except (TypeError, ValueError):
-            transcripts = []
-    if transcripts:
-        return " ".join(t["text"] for t in transcripts)[:CONTEXT_ITEM_CHARS]
-
-    q_tokens = set(tokenize(question))
-    rows = db_all(
-        "SELECT chunk_text, page_num FROM document_chunks WHERE source_id = ? ORDER BY chunk_order ASC LIMIT 400",
-        (source_id,)
-    )
-    if not rows:
-        rows = [{"chunk_text": r["text"], "page_num": None} for r in db_all(
-            "SELECT text FROM video_transcripts WHERE source_id = ? ORDER BY start_time ASC LIMIT 400", (source_id,)
-        )]
-    if not rows:
-        return ""
-
-    def overlap(text: str) -> int:
-        return len(q_tokens & set(tokenize(text))) if q_tokens else 0
-
-    ranked = sorted(enumerate(rows), key=lambda ir: (-overlap(ir[1]["chunk_text"]), ir[0]))
-    picked, used = [], 0
-    for _, r in ranked[:6]:
-        text = r["chunk_text"].strip()
-        if used + len(text) > CONTEXT_ITEM_CHARS and picked:
-            break
-        page = f"(page {r['page_num']}) " if r.get("page_num") else ""
-        picked.append(page + text)
-        used += len(text)
-    return "\n".join(picked)[:CONTEXT_ITEM_CHARS]
 
 @router.get("")
 async def list_chats(user: Dict[str, Any] = Depends(require_auth)):
@@ -205,49 +65,70 @@ async def create_chat(req: ChatCreate, user: Dict[str, Any] = Depends(require_au
         })
     }
 
-@router.get("/{chat_id}")
-async def get_chat(chat_id: str, user: Dict[str, Any] = Depends(require_auth)):
+def _own_chat(chat_id: str, user: Dict[str, Any]) -> Dict[str, Any]:
     chat = db_get("SELECT * FROM chats WHERE id = ? AND user_id = ?", (chat_id, user["id"]))
     if not chat:
         raise HTTPException(status_code=404, detail="Chat not found")
+    return chat
 
+
+def _message_rows(chat_id: str) -> List[Dict[str, Any]]:
     messages = db_all(
-        "SELECT id, role, content, citations_json, created_at FROM chat_messages WHERE chat_id = ? ORDER BY created_at ASC",
-        (chat_id,)
-    )
-
-    context_rows = db_all(
-        "SELECT id, context_type, context_ref_id, relevance_score, snippet, metadata_json, added_at FROM chat_context WHERE chat_id = ?",
-        (chat_id,)
-    )
-    context_items = []
-    for cr in context_rows:
-        try:
-            meta = json.loads(cr.get("metadata_json") or "{}")
-        except Exception:
-            meta = {}
-        context_items.append({
-            "id": cr["id"],
-            "type": cr["context_type"],
-            "refId": cr["context_ref_id"],
-            "title": meta.get("title") or meta.get("sourceName") or "Source Document",
-            "snippet": cr["snippet"],
-            "relevanceScore": cr["relevance_score"],
-            "metadata": meta,
-        })
-
+        "SELECT id, role, content, citations_json, meta_json, created_at FROM chat_messages WHERE chat_id = ? "
+        "ORDER BY created_at ASC", (chat_id,))
     for m in messages:
-        try:
-            m["citations"] = json.loads(m.get("citations_json") or "[]")
-        except Exception:
-            m["citations"] = []
+        for key, out, default in (("citations_json", "citations", []), ("meta_json", "meta", {})):
+            try:
+                m[out] = json.loads(m.get(key) or "null") or default
+            except Exception:
+                m[out] = default
+            m.pop(key, None)
         m["createdAt"] = m.get("created_at")
+    return messages
 
+
+@router.get("/{chat_id}")
+async def get_chat(chat_id: str, user: Dict[str, Any] = Depends(require_auth)):
+    chat = _own_chat(chat_id, user)
     return {
         "chat": _chat_row(chat),
-        "messages": messages,
-        "contextItems": context_items,
+        "messages": _message_rows(chat_id),
+        "contextItems": context_rows(chat_id),
     }
+
+
+@router.post("/{chat_id}/context")
+async def add_chat_context(chat_id: str, req: Dict[str, Any], user: Dict[str, Any] = Depends(require_auth)):
+    """Adds sources the user picked (they stay when a later question searches again)."""
+    _own_chat(chat_id, user)
+    items = req.get("contextItems") or []
+    if not isinstance(items, list):
+        raise HTTPException(status_code=400, detail="contextItems must be a list")
+    now = iso_now()
+    added = 0
+    with get_db_context() as conn:
+        cursor = conn.cursor()
+        known = {r["context_ref_id"] for r in cursor.execute(
+            "SELECT context_ref_id FROM chat_context WHERE chat_id = ?", (chat_id,)).fetchall()}
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            meta = it.get("metadata") if isinstance(it.get("metadata"), dict) else {}
+            it = {**it, "metadata": {**meta, "manual": True}}
+            ctx_id = str(uuid.uuid4())
+            ctype, ref_id, score, snippet, meta_json = _context_fields(it, ctx_id)
+            if ref_id in known:
+                continue
+            known.add(ref_id)
+            cursor.execute(
+                "INSERT INTO chat_context (id, chat_id, context_type, context_ref_id, relevance_score, snippet, "
+                "metadata_json, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (ctx_id, chat_id, ctype, ref_id, score, snippet, meta_json, now))
+            added += 1
+        cursor.execute("UPDATE chats SET updated_at = ? WHERE id = ?", (now, chat_id))
+        conn.commit()
+    return {"success": True, "added": added, "contextItems": context_rows(chat_id)}
+
 
 @router.put("/{chat_id}/context")
 async def update_chat_context(chat_id: str, req: Dict[str, Any], user: Dict[str, Any] = Depends(require_auth)):
@@ -311,6 +192,7 @@ async def delete_chat(chat_id: str, user: Dict[str, Any] = Depends(require_auth)
         cursor = conn.cursor()
         cursor.execute("DELETE FROM chat_messages WHERE chat_id = ?", (chat_id,))
         cursor.execute("DELETE FROM chat_context WHERE chat_id = ?", (chat_id,))
+        cursor.execute("DELETE FROM chat_attachments WHERE chat_id = ?", (chat_id,))
         cursor.execute("DELETE FROM chats WHERE id = ?", (chat_id,))
         conn.commit()
 
@@ -489,3 +371,86 @@ async def send_message(chat_id: str, req: MessageCreate, user: Dict[str, Any] = 
             "created_at": assistant_now,
         }
     }
+
+
+# ── agent: the user asks, the AI decides what to search and read ─────────────
+_running: Set[asyncio.Task] = set()     # answers keep being written if the browser goes away
+
+
+def _truthy(v: Any) -> bool:
+    return str(v or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+@router.post("/{chat_id}/ask")
+async def ask(chat_id: str, request: Request, user: Dict[str, Any] = Depends(require_auth)):
+    """
+    Multipart: message, internet (bool), regenerate (bool), files (any number).
+    Streams newline-delimited JSON events: status, sources, done, error.
+    """
+    from app.chat.agent import run_ask
+    chat = _own_chat(chat_id, user)
+    form = await request.form()
+    message = str(form.get("message") or "")
+    internet = _truthy(form.get("internet"))
+    regenerate = _truthy(form.get("regenerate"))
+    uploads = []
+    for f in form.getlist("files"):
+        if hasattr(f, "filename") and f.filename:
+            uploads.append((f.filename, f.content_type or "", await f.read()))
+    if not regenerate and not message.strip() and not uploads:
+        raise HTTPException(status_code=400, detail="Ask a question or attach a file.")
+
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def emit(event: Dict[str, Any]) -> None:
+        await queue.put(event)
+
+    async def runner() -> None:
+        try:
+            await run_ask(chat=chat, user=user, message=message, internet=internet, regenerate=regenerate,
+                          uploads=uploads, emit=emit)
+        except Exception as e:
+            print(f"[ChatAPI] ask failed: {type(e).__name__}: {e}")
+            detail = getattr(e, "detail", None) or str(e) or type(e).__name__
+            await queue.put({"type": "error", "detail": detail})
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(runner())
+    _running.add(task)
+    task.add_done_callback(_running.discard)
+
+    async def stream():
+        while True:
+            event = await queue.get()
+            if event is None:
+                break
+            yield json.dumps(event, ensure_ascii=False, default=str) + "\n"
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ── report PDF of chosen answers ─────────────────────────────────────────────
+@router.post("/{chat_id}/export/pdf")
+async def export_pdf(chat_id: str, req: ReportExport, user: Dict[str, Any] = Depends(require_auth)):
+    """The chosen answers as one report: a title, one section per answer, sources. No questions."""
+    from app.chat.report_pdf import Section, cited_sources, clean_answer, render_report, report_outline, slug
+    chat = _own_chat(chat_id, user)
+    wanted = list(dict.fromkeys(req.messageIds or []))
+    if not wanted:
+        raise HTTPException(status_code=400, detail="Choose at least one answer to export.")
+    messages = _message_rows(chat_id)
+    answers_by_id = {m["id"]: m for m in messages if m["role"] == "assistant"}
+    chosen = [m for m in messages if m["id"] in answers_by_id and m["id"] in wanted]
+    if not chosen:
+        raise HTTPException(status_code=404, detail="Those answers are not in this chat.")
+    answers = [clean_answer(m["content"]) for m in chosen]
+    title, headings = await report_outline(answers, chat.get("title") or "")
+    if (req.title or "").strip():
+        title = req.title.strip()[:160]
+    sections = [Section(h, a, cited_sources(a, [c for c in (m.get("citations") or []) if isinstance(c, dict)]))
+                for h, a, m in zip(headings, answers, chosen)]
+    pdf = await run_in_threadpool(render_report, title, sections, user.get("username") or "")
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="{slug(title)}.pdf"'})

@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional, Tuple, Generator, AsyncGenerator
 import httpx
 
 from app.core.config import settings
+from app.ai.tokens import clamp_messages, estimate_messages_tokens
 from app.database.session import get_app_setting, set_app_setting
 
 
@@ -343,7 +344,7 @@ class LLMRouter:
     def _build_ollama_payload(self, kwargs: Dict[str, Any], model: str) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
             "model": model,
-            "messages": kwargs.get("messages", []),
+            "messages": clamp_messages(kwargs.get("messages", []), settings.LLM_MAX_INPUT_TOKENS),
             "stream": kwargs.get("stream", False),
         }
         if "temperature" in kwargs:
@@ -470,46 +471,47 @@ class LLMRouter:
                 )
         raise RuntimeError(f"{why}, and no GROQ_API_KEY is configured as a fallback.")
 
-    def _call_groq_sync(self, kwargs: Dict[str, Any]) -> Any:
-        from app.ai.groq_client import get_groq_key_manager
-        km = get_groq_key_manager()
-
+    @staticmethod
+    def _groq_kwargs(kwargs: Dict[str, Any]) -> Tuple[Dict[str, Any], int]:
+        """
+        The call as Groq gets it, and its estimated size in tokens. The prompt is trimmed to
+        LLM_MAX_INPUT_TOKENS and the answer capped at LLM_MAX_OUTPUT_TOKENS, so no call can exceed
+        the free tier's per-request room; nothing that would be billed (service tiers) is sent.
+        """
         call_kwargs = dict(kwargs)
+        call_kwargs.pop("service_tier", None)
         call_kwargs["model"] = settings.GROQ_MODEL
+        call_kwargs["messages"] = clamp_messages(call_kwargs.get("messages") or [], settings.LLM_MAX_INPUT_TOKENS)
+        cap = max(1, settings.LLM_MAX_OUTPUT_TOKENS)
+        call_kwargs["max_tokens"] = min(int(call_kwargs.get("max_tokens") or cap), cap)
         if "qwen" in settings.GROQ_MODEL.lower():
             call_kwargs.setdefault("extra_body", {"reasoning_format": "hidden"})
-            call_kwargs["max_tokens"] = min(call_kwargs.get("max_tokens", 850), 850)
+        est = estimate_messages_tokens(call_kwargs["messages"]) + call_kwargs["max_tokens"]
+        return call_kwargs, est
 
-        def _fn(client):
-            return client.chat.completions.create(**call_kwargs)
-
-        return km.execute_with_fallback(_fn)
+    def _call_groq_sync(self, kwargs: Dict[str, Any]) -> Any:
+        from app.ai.groq_client import get_groq_key_manager
+        call_kwargs, est = self._groq_kwargs(kwargs)
+        return get_groq_key_manager().execute_with_fallback(
+            lambda client: client.chat.completions.create(**call_kwargs), est_tokens=est)
 
     async def _call_groq_async(self, kwargs: Dict[str, Any]) -> Any:
         from app.ai.groq_client import get_groq_key_manager
-        km = get_groq_key_manager()
-
-        call_kwargs = dict(kwargs)
-        call_kwargs["model"] = settings.GROQ_MODEL
-        if "qwen" in settings.GROQ_MODEL.lower():
-            call_kwargs.setdefault("extra_body", {"reasoning_format": "hidden"})
-            call_kwargs["max_tokens"] = min(call_kwargs.get("max_tokens", 850), 850)
+        call_kwargs, est = self._groq_kwargs(kwargs)
 
         async def _fn(client):
             return await client.chat.completions.create(**call_kwargs)
 
-        return await km.execute_async_with_fallback(_fn)
+        return await get_groq_key_manager().execute_async_with_fallback(_fn, est_tokens=est)
 
     def _stream_groq(self, kwargs: Dict[str, Any]):
         # Call Groq directly through the key manager. Going through get_groq_client()
         # would re-enter this router and could retry the Ollama stream that just failed.
         from app.ai.groq_client import get_groq_key_manager
-        call_kwargs = dict(kwargs)
-        call_kwargs["model"] = settings.GROQ_MODEL
+        call_kwargs, est = self._groq_kwargs(kwargs)
         call_kwargs["stream"] = True
         return get_groq_key_manager().execute_with_fallback(
-            lambda client: client.chat.completions.create(**call_kwargs)
-        )
+            lambda client: client.chat.completions.create(**call_kwargs), est_tokens=est)
 
     @staticmethod
     def _strip_think_tags(text: str) -> str:

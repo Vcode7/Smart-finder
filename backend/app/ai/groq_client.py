@@ -14,6 +14,8 @@ except ImportError:
     APIStatusError = None
 
 from app.core.config import settings
+from app.ai.rate_limiter import get_key_budget
+from app.ai.tokens import estimate_tokens  # noqa: F401  (re-exported: callers import it from here)
 
 logger = logging.getLogger(__name__)
 
@@ -145,71 +147,85 @@ class GroqKeyManager:
             self._async_clients[api_key] = AsyncGroq(api_key=api_key, http_client=httpx.AsyncClient(timeout=30.0))
         return self._async_clients[api_key]
 
-    def execute_with_fallback(self, call_fn: Callable[[Groq], Any]) -> Any:
+    def _attempts(self, keys: List[Dict[str, str]]) -> int:
+        return len(keys) + 2
+
+    def _after_rate_limit(self, idx: int, keys: List[Dict[str, str]], e: Exception, reason: str) -> None:
+        """Rest the key for as long as Groq asks, then let the budget pick the next one."""
+        wait = retry_after_seconds(e)
+        get_key_budget().cooldown(idx, wait if wait is not None else self.COOLDOWN_SECONDS / 3)
+        self.mark_key_rate_limited(idx, keys, reason)
+
+    def execute_with_fallback(self, call_fn: Callable[[Groq], Any], est_tokens: int = 0) -> Any:
+        """
+        Runs `call_fn` with a key that has free-tier room for `est_tokens` (waiting for one if
+        needed), records the real usage, and moves to another key after a rate limit.
+        """
         keys = self.get_configured_keys()
         if not keys:
             raise ValueError("No GROQ_API_KEY configured in environment.")
-
-        total_keys = len(keys)
-        start_idx = self.get_active_key_index(keys)
+        budget = get_key_budget()
         last_error: Optional[Exception] = None
-
-        for attempt in range(total_keys):
-            idx = (start_idx + attempt) % total_keys
-            key_info = keys[idx]
-            client = self.get_sync_client_for_key(key_info["key"])
-
+        for _attempt in range(self._attempts(keys)):
+            idx, entry = budget.reserve_sync(len(keys), self.get_active_key_index(keys), est_tokens)
+            client = self.get_sync_client_for_key(keys[idx]["key"])
             try:
                 result = call_fn(client)
+                budget.settle(entry, usage_tokens(result))
                 self.mark_key_success(idx, keys)
                 return result
             except Exception as e:
                 is_rate_limit, reason = is_groq_rate_limit_error(e)
                 last_error = e
-                if is_rate_limit and attempt < total_keys - 1:
-                    self.mark_key_rate_limited(idx, keys, reason)
-                    continue
-                elif is_rate_limit:
-                    _log_groq(f"[GROQ] All {total_keys} Groq keys exhausted. Last error: {reason}")
-                    raise e
-                else:
-                    raise e
+                if not is_rate_limit:
+                    raise
+                self._after_rate_limit(idx, keys, e, reason)
+        _log_groq(f"[GROQ] Gave up after {self._attempts(keys)} rate-limited attempts.")
+        raise last_error  # type: ignore[misc]
 
-        if last_error:
-            raise last_error
-
-    async def execute_async_with_fallback(self, call_fn: Callable[[AsyncGroq], Awaitable[Any]]) -> Any:
+    async def execute_async_with_fallback(self, call_fn: Callable[[AsyncGroq], Awaitable[Any]],
+                                          est_tokens: int = 0) -> Any:
         keys = self.get_configured_keys()
         if not keys:
             raise ValueError("No GROQ_API_KEY configured in environment.")
-
-        total_keys = len(keys)
-        start_idx = self.get_active_key_index(keys)
+        budget = get_key_budget()
         last_error: Optional[Exception] = None
-
-        for attempt in range(total_keys):
-            idx = (start_idx + attempt) % total_keys
-            key_info = keys[idx]
-            client = self.get_async_client_for_key(key_info["key"])
-
+        for _attempt in range(self._attempts(keys)):
+            idx, entry = await budget.reserve_async(len(keys), self.get_active_key_index(keys), est_tokens)
+            client = self.get_async_client_for_key(keys[idx]["key"])
             try:
                 result = await call_fn(client)
+                budget.settle(entry, usage_tokens(result))
                 self.mark_key_success(idx, keys)
                 return result
             except Exception as e:
                 is_rate_limit, reason = is_groq_rate_limit_error(e)
                 last_error = e
-                if is_rate_limit and attempt < total_keys - 1:
-                    self.mark_key_rate_limited(idx, keys, reason)
-                    continue
-                elif is_rate_limit:
-                    _log_groq(f"[GROQ] All {total_keys} Groq keys exhausted. Last error: {reason}")
-                    raise e
-                else:
-                    raise e
+                if not is_rate_limit:
+                    raise
+                self._after_rate_limit(idx, keys, e, reason)
+        _log_groq(f"[GROQ] Gave up after {self._attempts(keys)} rate-limited attempts.")
+        raise last_error  # type: ignore[misc]
 
-        if last_error:
-            raise last_error
+
+def retry_after_seconds(e: Exception) -> Optional[float]:
+    """Groq's `retry-after` header of a 429 response, in seconds."""
+    headers = getattr(getattr(e, "response", None), "headers", None) or {}
+    try:
+        value = headers.get("retry-after")
+        return float(value) if value else None
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def usage_tokens(result: Any) -> Optional[int]:
+    """Total tokens a completion reports using; None when it does not say (streams, wrappers)."""
+    usage = getattr(result, "usage", None)
+    total = getattr(usage, "total_tokens", None) if usage is not None else None
+    try:
+        return int(total) if total is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 # Singleton Manager
@@ -321,11 +337,6 @@ def get_groq_key_manager() -> GroqKeyManager:
 
 
 # ─── Utility Helpers ─────────────────────────────────────────────────────────
-
-def estimate_tokens(text: str) -> int:
-    if not text:
-        return 0
-    return max(1, len(text) // 4)
 
 def clean_json_response(content: str) -> str:
     if not content:

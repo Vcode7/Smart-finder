@@ -3,6 +3,7 @@
 
 import React, { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Brain, ChevronDown, ChevronRight, Copy, Check, Terminal,
@@ -181,6 +182,7 @@ export function MarkdownMessage({ content, isStreaming }: MarkdownMessageProps) 
       {response ? (
         <div className="markdown-content prose prose-sm max-w-none prose-invert space-y-2">
           <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
             components={{
               // Custom code block renderer
               // `node` is taken out so it isn't spread onto the DOM element

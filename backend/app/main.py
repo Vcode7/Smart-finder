@@ -44,6 +44,7 @@ from app.api.v1.system import router as system_router
 from app.api.v1.people import router as people_router
 from app.api.v1.users import router as users_router
 from app.api.v1.models import router as models_router
+from app.api.v1.skills import router as skills_router
 from app.ingest.pipeline import get_pipeline
 from app.library.manager import get_library_manager
 from app.library.service import get_library_service
@@ -158,6 +159,7 @@ app.include_router(system_router, prefix="/api")
 app.include_router(people_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
 app.include_router(models_router, prefix="/api")
+app.include_router(skills_router, prefix="/api")
 
 @app.get("/health")
 @app.get("/api/health")

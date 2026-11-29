@@ -97,6 +97,24 @@ class Settings(BaseSettings):
     SUMMARY_OVERALL_INPUT_TOKENS: int = 3000  # per-file summaries sent per overall call
     SUMMARY_CONCURRENCY: int = 2
 
+    # Groq free tier: per-key limits for GROQ_MODEL. Copy them from console.groq.com/settings/limits;
+    # every call is paced to stay inside them (0 = no limit of that kind).
+    GROQ_RPM: int = 30          # requests per minute
+    GROQ_TPM: int = 6000        # tokens (input + output) per minute
+    GROQ_RPD: int = 1000        # requests per day
+    GROQ_TPD: int = 500000      # tokens per day
+    GROQ_MAX_WAIT_SECONDS: float = 90.0   # longest a call waits for room before giving up
+
+    # Size of one LLM call (Groq and Ollama alike). Larger content is chunked and map-reduced.
+    LLM_MAX_INPUT_TOKENS: int = 4000
+    LLM_MAX_OUTPUT_TOKENS: int = 850
+    LLM_CHUNK_TOKENS: int = 2500        # one map step reads this much of a file
+    LLM_MAP_OUTPUT_TOKENS: int = 400    # key points written per map step
+
+    # Chat agent: how much one question may read
+    AGENT_MAX_DEEP_SOURCES: int = 8     # sources read in full (summaries, key points, events)
+    AGENT_MAX_LLM_CALLS: int = 30       # LLM calls per question, map steps included
+
     def get_groq_api_keys(self) -> List[Dict[str, str]]:
         """Return configured Groq API keys in prioritized sequence (primary -> fallback 1..3)."""
         candidates = [

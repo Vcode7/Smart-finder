@@ -238,6 +238,7 @@ async def list_sources(
     status: Optional[str] = Query(None),
     kind: Optional[str] = Query(None),
     q: Optional[str] = Query(None, description="Substring of the file name or path"),
+    hide_failed: bool = Query(False, description="Leave out files that failed to index (they stay in the logs)"),
     offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=500),
     user: Dict[str, Any] = Depends(require_auth),
@@ -251,6 +252,8 @@ async def list_sources(
         if status:
             where.append("status = ?")
             params.append(status)
+        if hide_failed:
+            where.append("status != 'failed'")
         if kind:
             where.append("kind = ?")
             params.append(kind)

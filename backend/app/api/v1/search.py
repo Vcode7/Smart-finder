@@ -83,10 +83,16 @@ def _merge_buckets(primary: Dict[str, List[Dict[str, Any]]], legacy: Dict[str, L
     return out
 
 
+QueryFile = Tuple[bytes, Optional[str], Optional[str]]     # (bytes, file name, mime type)
+
+
 async def _local_search(query_text: str, file_buffer: Optional[bytes] = None, file_name: Optional[str] = None,
                         mime_type: Optional[str] = None, limit: int = 20,
-                        user: Optional[Dict[str, Any]] = None) -> Tuple[Dict[str, List[Dict[str, Any]]], QueryPlan, EngineResult]:
+                        user: Optional[Dict[str, Any]] = None,
+                        extra_files: Optional[List[QueryFile]] = None,
+                        ) -> Tuple[Dict[str, List[Dict[str, Any]]], QueryPlan, EngineResult]:
     files = [(file_buffer, file_name, mime_type)] if file_buffer else []
+    files += [f for f in extra_files or [] if f[0]]
     plan = await run_in_threadpool(build_plan, query_text, files)
     engine_res = await run_in_threadpool(get_engine().search, plan, limit, visible_library_ids(user))
     legacy = await _legacy_results(query_text, file_buffer, file_name, mime_type, limit, user)
@@ -528,16 +534,27 @@ async def _internet_sources(query: str) -> Dict[str, List[Dict[str, Any]]]:
 async def smart_search(request: Request, user: Dict[str, Any] = Depends(require_auth)):
     req = await _read_query_request(request)
     fields = req["fields"]
-    query_text = req["query"]
-    file_buffer = req["file_buffer"]
-    file_name = req["file_name"]
-    mime_type = req["mime_type"]
-    enable_internet = str(fields.get("enableInternet") or fields.get("enableInternetSources") or "").lower() == "true" \
-        or fields.get("enableInternet") is True or fields.get("enableInternetSources") is True
-    relative_threshold = _relative_threshold(fields.get("relativeThreshold"))
+    enable_internet = str(fields.get("enableInternet") or fields.get("enableInternetSources") or "").lower() == "true"         or fields.get("enableInternet") is True or fields.get("enableInternetSources") is True
+    files = [(req["file_buffer"], req["file_name"], req["mime_type"])] if req["file_buffer"] else []
+    return await run_smart_search(req["query"], files, enable_internet, user,
+                                  relative_threshold=_relative_threshold(fields.get("relativeThreshold")),
+                                  sources_field=fields.get("sources"))
+
+
+async def run_smart_search(query_text: str, files: List[QueryFile], enable_internet: bool,
+                           user: Dict[str, Any], relative_threshold: float = 0.20,
+                           sources_field: Any = None, record_history: bool = True) -> Dict[str, Any]:
+    """
+    Local libraries (with every file in `files` as part of the query: a photo searches by face and
+    picture, a document by its passages), the Koha/DSpace catalogs and, when `enable_internet`,
+    the internet. Used by POST /search/smart and by the chat agent.
+    """
+    files = [f for f in files or [] if f and f[0]]
+    file_buffer, file_name, mime_type = files[0] if files else (None, None, None)
+    extra_files = files[1:]
     # Library sources (local, Koha, DSpace): all available ones unless the request names some.
     # Internet search stays separate, switched by enableInternet alone.
-    sources = await run_in_threadpool(resolve_sources, fields.get("sources"))
+    sources = await run_in_threadpool(resolve_sources, sources_field)
     catalogs = [s for s in sources if s in CATALOG_SOURCES]
 
     if not query_text.strip() and not file_buffer:
@@ -559,7 +576,7 @@ async def smart_search(request: Request, user: Dict[str, Any] = Depends(require_
     try:
         if "local" in sources:
             local_res, plan, engine_res = await _local_search(query_text, file_buffer, file_name, mime_type,
-                                                              limit=20, user=user)
+                                                              limit=20, user=user, extra_files=extra_files)
         else:
             plan = await run_in_threadpool(plan_for_catalogs, query_text, file_buffer, file_name, mime_type)
             local_res = {k: [] for k in _BUCKETS}
@@ -649,7 +666,7 @@ async def smart_search(request: Request, user: Dict[str, Any] = Depends(require_
           f"min_score={min_score:.4f}, results_before={total_before}, results_after={total_after}")
 
     search_id = _remember_search(user, query_text, engine_res, local_res, catalog_records)
-    if query_text.strip():
+    if query_text.strip() and record_history:
         try:
             record_search(user["id"], query_text, enable_internet, total_after, sources)
         except Exception as e:      # history is a convenience: never fail the search over it

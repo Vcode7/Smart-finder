@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, FolderOpen, FolderPlus,
   HardDrive, Library as LibraryIcon, Link2, Loader2, Pause, Play, RefreshCw, RotateCcw, Search,
-  Trash2, Upload, X, XCircle,
+  Trash2, Upload, X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Sidebar from '@/components/layout/Sidebar';
@@ -328,7 +328,6 @@ function IndexingBanner({ status, isAdmin, onTogglePause }: {
               {(status.captionsPending ?? 0) > 0 && ` · ${status.captionsPending} to describe`}
               {(status.soundsPending ?? 0) > 0 && ` · ${status.soundsPending} sound tracks`}
               {(status.imageVectorsPending ?? 0) > 0 && ` · ${status.imageVectorsPending} files updating image search`}
-              {status.failed > 0 && <span style={{ color: 'var(--error)' }}> · {status.failed} failed</span>}
             </p>
           </div>
         </div>
@@ -359,11 +358,6 @@ function IndexingBanner({ status, isAdmin, onTogglePause }: {
             />
           </div>
         </div>
-      )}
-      {status.lastError && (
-        <p className="mt-2 text-xs truncate" style={{ color: 'var(--text-muted)' }} title={status.lastError}>
-          Last problem: {status.lastError}
-        </p>
       )}
     </div>
   );
@@ -427,7 +421,6 @@ function LibraryCard({ lib, isAdmin, onChanged }: { lib: LibrarySummary; isAdmin
         <div className="flex items-center gap-4 text-xs" style={{ color: 'var(--text-secondary)' }}>
           <span title="Indexed files"><b style={{ color: 'var(--text-primary)' }}>{indexed.toLocaleString()}</b> indexed</span>
           {waiting > 0 && <span title="Waiting to be indexed">{waiting.toLocaleString()} waiting</span>}
-          {failed > 0 && <span style={{ color: 'var(--error)' }}>{failed} failed</span>}
           <span>{formatBytes(lib.bytes)}</span>
         </div>
         {isAdmin && lib.online && (
@@ -528,7 +521,8 @@ function SourcesList({ lib, isAdmin, onChanged }: { lib: LibrarySummary; isAdmin
   // Filter changes set `loading` in their handlers; results arrive in the fetch callback
   useEffect(() => {
     let active = true;
-    const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+    // Failed files are reported in the backend log only
+    const params = new URLSearchParams({ offset: String(offset), limit: String(limit), hide_failed: 'true' });
     if (status) params.set('status', status);
     if (q.trim()) params.set('q', q.trim());
     api<{ total: number; sources: SourceRow[] }>(`/api/libraries/${lib.id}/sources?${params}`)
@@ -557,7 +551,6 @@ function SourcesList({ lib, isAdmin, onChanged }: { lib: LibrarySummary; isAdmin
 
   const statusIcon = (s: string) => {
     if (s === 'indexed') return <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--success)' }} />;
-    if (s === 'failed') return <XCircle className="w-3.5 h-3.5" style={{ color: 'var(--error)' }} />;
     if (s === 'processing') return <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent)' }} />;
     return <FolderOpen className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />;
   };
@@ -578,7 +571,6 @@ function SourcesList({ lib, isAdmin, onChanged }: { lib: LibrarySummary; isAdmin
           <option value="indexed">Indexed</option>
           <option value="queued">Waiting</option>
           <option value="processing">Indexing now</option>
-          <option value="failed">Failed</option>
         </select>
       </div>
       <div className="mt-2 space-y-1">
@@ -590,9 +582,6 @@ function SourcesList({ lib, isAdmin, onChanged }: { lib: LibrarySummary; isAdmin
           <div key={r.id} className="group flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs hover:bg-[var(--bg-hover)]">
             {statusIcon(r.status)}
             <span className="flex-1 truncate" style={{ color: 'var(--text-primary)' }} title={r.relPath}>{r.relPath}</span>
-            {r.status === 'failed' && r.error_message && (
-              <span className="max-w-[40%] truncate" style={{ color: 'var(--error)' }} title={r.error_message}>{r.error_message}</span>
-            )}
             <span style={{ color: 'var(--text-muted)' }}>{formatBytes(r.file_size)}</span>
             {isAdmin && lib.kind !== 'linked' && (
               <button onClick={() => exclude(r.relPath)} title="Remove from library (keeps the file)"

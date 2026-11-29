@@ -23,11 +23,10 @@ Limits and failures are handled here, not in the caller:
 from __future__ import annotations
 
 import asyncio
-import json
-import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List
 
-from app.ai.groq_client import estimate_tokens, get_async_groq_client, is_groq_rate_limit_error, robust_json_loads
+from app.ai.completion import complete, extract_json, failure_reason  # noqa: F401  (extract_json is re-exported)
+from app.ai.groq_client import estimate_tokens, get_async_groq_client
 from app.ai.prompts import (
     DOC_SUMMARY_SYSTEM_PROMPT, DOC_SUMMARY_TEMPLATE,
     OVERALL_SUMMARY_SYSTEM_PROMPT, OVERALL_SUMMARY_TEMPLATE,
@@ -46,80 +45,12 @@ RETRIES = 2                  # extra attempts after a rate limit
 MAX_WAIT = 20.0              # longest pause before a retry, seconds
 CHARS_PER_TOKEN = 4          # the same rough ratio estimate_tokens() uses
 
-_THINK = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
-
-
-def _strip_think(text: str) -> str:
-    return _THINK.sub("", text or "").strip()
-
-
-_DECODER = json.JSONDecoder()
-
-
-def extract_json(raw: str, key: str) -> Dict[str, Any]:
-    """
-    The JSON object holding `key` in a model answer, or {}. Models sometimes think out loud, wrap
-    the answer in code fences or return a list; the answer is the last object that has the key.
-    """
-    data = robust_json_loads(raw, default={})
-    if isinstance(data, list):
-        data = next((x for x in data if isinstance(x, dict)), {})
-    if isinstance(data, dict) and key in data:
-        return data
-    found: Dict[str, Any] = {}
-    text = raw or ""
-    for m in re.finditer(r"\{", text):
-        try:
-            obj, _end = _DECODER.raw_decode(text[m.start():])
-        except ValueError:
-            continue
-        if isinstance(obj, dict) and key in obj:
-            found = obj
-    return found
-
-
-def _retry_after(e: Exception) -> Optional[float]:
-    headers = getattr(getattr(e, "response", None), "headers", None) or {}
-    try:
-        return float(headers.get("retry-after")) if headers.get("retry-after") else None
-    except (TypeError, ValueError):
-        return None
-
-
-def _usage_of(completion: Any, prompt: str, answer: str) -> Tuple[int, int]:
-    usage = getattr(completion, "usage", None)
-    pt = getattr(usage, "prompt_tokens", None) if usage is not None else None
-    ct = getattr(usage, "completion_tokens", None) if usage is not None else None
-    return int(pt if pt is not None else estimate_tokens(prompt)), int(ct if ct is not None else estimate_tokens(answer))
-
 
 async def _complete(job: SummaryJob, system: str, user: str, max_tokens: int) -> str:
     """One chat completion with rate-limit backoff; counts the call and its tokens on the job."""
-    client = get_async_groq_client()
-    delay = 2.0
-    for attempt in range(RETRIES + 1):
-        if job.cancelled:
-            raise asyncio.CancelledError()
-        try:
-            completion = await client.chat.completions.create(
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                max_tokens=max_tokens, temperature=0.2, stream=False, timeout=CALL_TIMEOUT)
-            answer = _strip_think(completion.choices[0].message.content or "")
-            pt, ct = _usage_of(completion, system + user, answer)
-            job.usage["calls"] += 1
-            job.usage["promptTokens"] += pt
-            job.usage["completionTokens"] += ct
-            return answer
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            limited, _reason = is_groq_rate_limit_error(e)
-            if limited and attempt < RETRIES:
-                await asyncio.sleep(min(_retry_after(e) or delay, MAX_WAIT))
-                delay *= 2
-                continue
-            raise
-    raise RuntimeError("unreachable")
+    return await complete(system, user, max_tokens, client=get_async_groq_client(), usage=job.usage,
+                          should_stop=lambda: job.cancelled, timeout=CALL_TIMEOUT, retries=RETRIES,
+                          max_wait=MAX_WAIT)
 
 
 def _warn(job: SummaryJob, message: str) -> None:
@@ -128,12 +59,7 @@ def _warn(job: SummaryJob, message: str) -> None:
 
 
 def _why(e: Exception) -> str:
-    if isinstance(e, ValueError) and "API_KEY" in str(e):
-        return "no AI service is set up (add a Groq key or choose an Ollama model in Settings)"
-    if isinstance(e, ValueError):         # the model answered, but not with a summary
-        return "the AI did not return a usable answer"
-    limited, reason = is_groq_rate_limit_error(e)
-    return "the AI service is rate limited" if limited else f"the AI service failed ({type(e).__name__})"
+    return failure_reason(e)
 
 
 async def _summarise_doc(job: SummaryJob, entry: Dict[str, Any], row: Dict[str, Any], query: str,

@@ -1,30 +1,28 @@
 'use client';
-// src/components/chat/ContextPanel.tsx — Sources sidebar for Smart Search review, inspection, and active context persistence
+// src/components/chat/ContextPanel.tsx — the chat's sources: what the answer used, remove some, add
+// others with a search of your own, then answer the same question again from them
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Database, FileText, Video, Image as ImageIcon, Globe, Trash2,
-  ChevronRight, ChevronLeft, Info, Sparkles, Eye, CheckCircle2,
-  Search, Loader2, ArrowRight, ExternalLink, Music
+  ChevronRight, ChevronLeft, Info, Eye, Search, Loader2, ExternalLink, Music, Plus, RefreshCw, Check, X,
 } from 'lucide-react';
-import { useChatStore } from '@/store/chat';
+import { toast } from 'sonner';
+import { useChatStore, type ContextItem } from '@/store/chat';
 import DocumentMetadataModal from '@/components/modals/DocumentMetadataModal';
-
-interface ExtractedSearchInfo {
-  searchQuery?: string;
-  keywords?: string[];
-  searchTerms?: string[];
-  intent?: string;
-}
+import { searchForSources } from '@/lib/chat/ask';
+import { apiErrorMessage, readJson } from '@/lib/utils/api';
 
 interface ContextPanelProps {
   isOpen: boolean;
   onToggle: () => void;
-  isReviewMode?: boolean;
-  extractedInfo?: ExtractedSearchInfo | null;
-  onGenerateAnswer?: () => void;
-  isGeneratingAnswer?: boolean;
+  /** The chat to add sources to, created when there is none yet. */
+  ensureChat: (title: string) => Promise<string | null>;
+  /** Answers the last question again from the current sources (no new search). */
+  onRegenerate?: () => void;
+  canRegenerate?: boolean;
+  isBusy?: boolean;
 }
 
 const TYPE_ICONS: Record<string, typeof FileText> = {
@@ -38,14 +36,71 @@ const TYPE_ICONS: Record<string, typeof FileText> = {
 export function ContextPanel({
   isOpen,
   onToggle,
-  isReviewMode = false,
-  extractedInfo = null,
-  onGenerateAnswer,
-  isGeneratingAnswer = false,
+  ensureChat,
+  onRegenerate,
+  canRegenerate = false,
+  isBusy = false,
 }: ContextPanelProps) {
-  const { activeChatId, activeContext, removeContextItem, clearContext } = useChatStore();
+  const { activeChatId, activeContext, removeContextItem, clearContext, setChatContext, enableInternetSources } = useChatStore();
   const [inspectSourceId, setInspectSourceId] = useState<string | null>(null);
-  const [showQueryDetails, setShowQueryDetails] = useState(true);
+
+  // "Add sources": a search of the user's own, results ticked and added to the chat
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [found, setFound] = useState<ContextItem[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const knownIds = new Set(activeContext.flatMap((c) => [c.id, String(c.metadata?.sourceId || ''), String(c.metadata?.url || '')]));
+
+  const runSearch = async (e?: { preventDefault: () => void }) => {
+    e?.preventDefault();
+    if (!query.trim()) return;
+    setSearching(true);
+    try {
+      const items = await searchForSources(query.trim(), enableInternetSources);
+      setFound(items);
+      setPicked(new Set());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The search failed');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const togglePick = (id: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+
+  const addPicked = async () => {
+    const items = (found || []).filter((i) => picked.has(i.id));
+    if (items.length === 0) return;
+    setSaving(true);
+    try {
+      const chatId = await ensureChat(query.trim() || 'Research');
+      if (!chatId) return;
+      const res = await fetch(`/api/chats/${chatId}/context`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contextItems: items }),
+      });
+      if (!res.ok) throw new Error(apiErrorMessage(await readJson(res), 'The sources could not be added'));
+      const data = await res.json();
+      setChatContext(chatId, data.contextItems || []);
+      toast.success(`Added ${data.added} source${data.added === 1 ? '' : 's'}`);
+      setFound(null);
+      setPicked(new Set());
+      setQuery('');
+      setAdding(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The sources could not be added');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleRemoveSource = async (itemId: string) => {
     removeContextItem(itemId);
@@ -106,48 +161,33 @@ export function ContextPanel({
               }}
             >
               {/* Header */}
-              <div
-                className="p-3.5 flex flex-col gap-2 flex-shrink-0"
-                style={{
-                  borderBottom: '1px solid var(--border)',
-                  background: isReviewMode
-                    ? 'linear-gradient(180deg, rgba(30,58,138,0.08) 0%, transparent 100%)'
-                    : 'transparent',
-                }}
-              >
+              <div className="p-3.5 flex flex-col gap-2 flex-shrink-0" style={{ borderBottom: '1px solid var(--border)' }}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    {isReviewMode ? (
-                      <div className="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-400">
-                        <Sparkles className="w-4 h-4 animate-pulse" />
-                      </div>
-                    ) : (
-                      <div className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400">
-                        <Database className="w-4 h-4" />
-                      </div>
-                    )}
+                    <div className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400">
+                      <Database className="w-4 h-4" />
+                    </div>
                     <div>
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
-                        {isReviewMode ? 'Discovered Sources' : 'Active Sources'}
-                      </h3>
-                      <p className="text-[10px] text-muted-foreground">
-                        {isReviewMode ? 'Review matches for answer' : 'Permanent chat context'}
-                      </p>
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">Sources</h3>
+                      <p className="text-[10px] text-muted-foreground">What the answers are based on</p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5">
                     <span
                       className="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                      style={{
-                        background: isReviewMode ? 'rgba(30,58,138,0.15)' : 'rgba(123,30,30,0.15)',
-                        color: isReviewMode ? '#1e3a8a' : '#e58a84',
-                        border: `1px solid ${isReviewMode ? 'rgba(30,58,138,0.3)' : 'rgba(123,30,30,0.3)'}`,
-                      }}
+                      style={{ background: 'rgba(123,30,30,0.15)', color: '#e58a84', border: '1px solid rgba(123,30,30,0.3)' }}
                     >
                       {activeContext.length}
                     </span>
-
+                    <button
+                      onClick={() => setAdding((v) => !v)}
+                      className={`p-1 rounded-lg text-xs transition-colors ${adding ? 'bg-cyan-500/15 text-cyan-400' : 'hover:bg-[var(--bg-hover)] text-zinc-400 hover:text-cyan-400'}`}
+                      title="Add sources with a search of your own"
+                      aria-expanded={adding}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
                     {activeContext.length > 0 && (
                       <button
                         onClick={handleClearAll}
@@ -159,63 +199,79 @@ export function ContextPanel({
                     )}
                   </div>
                 </div>
-
-                {/* Review Mode Helper Tip */}
-                {isReviewMode && (
-                  <div className="text-[11px] leading-relaxed text-cyan-300/90 bg-cyan-950/30 border border-cyan-500/20 rounded-xl p-2 flex items-start gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0 mt-0.5" />
-                    <span>
-                      Sources filtered with <strong>20% relative similarity</strong> (both local & live internet). Review and remove unwanted sources, then click <strong>Generate Answer</strong>.
-                    </span>
-                  </div>
-                )}
               </div>
 
-              {/* Extracted LLM Query & Keywords Banner (if available) */}
-              {extractedInfo?.searchQuery && (
-                <div
-                  className="px-3.5 py-2.5 flex-shrink-0 text-xs"
-                  style={{
-                    background: 'rgba(30,58,138,0.04)',
-                    borderBottom: '1px solid var(--border)',
-                  }}
-                >
-                  <div
-                    className="flex items-center justify-between cursor-pointer text-muted-foreground hover:text-cyan-400 transition-colors"
-                    onClick={() => setShowQueryDetails(!showQueryDetails)}
-                  >
-                    <div className="flex items-center gap-1.5 font-semibold text-[11px] text-cyan-400">
-                      <Search className="w-3 h-3" />
-                      <span>Extracted Search Query</span>
+              {/* Add sources: a different search query, results ticked into the chat */}
+              {adding && (
+                <div className="px-3 py-3 flex-shrink-0 space-y-2" style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-base)' }}>
+                  <form onSubmit={runSearch} className="flex items-center gap-1.5">
+                    <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+                      <Search className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0" />
+                      <input
+                        autoFocus
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder={enableInternetSources ? 'Search libraries and the internet' : 'Search your libraries'}
+                        className="flex-1 min-w-0 bg-transparent text-xs outline-none text-[var(--text-primary)]"
+                      />
                     </div>
-                    <span className="text-[10px] underline">
-                      {showQueryDetails ? 'hide' : 'show'}
-                    </span>
-                  </div>
-
-                  {showQueryDetails && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      className="mt-1.5 space-y-1.5 overflow-hidden"
+                    <button
+                      type="submit"
+                      disabled={searching || !query.trim()}
+                      className="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 disabled:opacity-50"
                     >
-                      <p className="text-[11px] font-medium text-[var(--text-primary)] italic bg-[var(--bg-base)] px-2 py-1 rounded-lg border border-[var(--border)]">
-                        &ldquo;{extractedInfo.searchQuery}&rdquo;
-                      </p>
+                      {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Search'}
+                    </button>
+                  </form>
 
-                      {extractedInfo.keywords && extractedInfo.keywords.length > 0 && (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {extractedInfo.keywords.map((kw, i) => (
-                            <span
-                              key={i}
-                              className="text-[9px] font-medium px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-500/20"
+                  {found && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+                        <span>{found.length} result{found.length === 1 ? '' : 's'}</span>
+                        <button type="button" onClick={() => { setFound(null); setPicked(new Set()); }} className="flex items-center gap-0.5 hover:text-[var(--text-primary)]">
+                          <X className="w-3 h-3" /> Clear
+                        </button>
+                      </div>
+                      <div className="max-h-56 overflow-y-auto space-y-1 pr-0.5">
+                        {found.map((item) => {
+                          const Icon = TYPE_ICONS[item.type] || FileText;
+                          const already = knownIds.has(item.id) || knownIds.has(String(item.metadata?.sourceId || '-'))
+                            || (Boolean(item.metadata?.url) && knownIds.has(String(item.metadata?.url)));
+                          const on = picked.has(item.id);
+                          return (
+                            <button
+                              type="button"
+                              key={item.id}
+                              disabled={already}
+                              onClick={() => togglePick(item.id)}
+                              className={`w-full flex items-start gap-2 p-2 rounded-xl text-left border transition-colors disabled:opacity-50 ${
+                                on ? 'border-cyan-500/50 bg-cyan-500/10' : 'border-[var(--border)] hover:border-cyan-500/30'
+                              }`}
                             >
-                              #{kw}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </motion.div>
+                              <span className={`mt-0.5 w-3.5 h-3.5 rounded flex items-center justify-center flex-shrink-0 border ${on || already ? 'bg-cyan-500 border-cyan-500' : 'border-zinc-500'}`}>
+                                {(on || already) && <Check className="w-2.5 h-2.5 text-white" />}
+                              </span>
+                              <Icon className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0 mt-0.5" />
+                              <span className="min-w-0">
+                                <span className="block text-[11px] font-semibold truncate text-[var(--text-primary)]">{item.title}</span>
+                                {item.snippet && <span className="block text-[10px] line-clamp-2 text-muted-foreground">{item.snippet}</span>}
+                                {already && <span className="block text-[10px] text-cyan-400">Already a source</span>}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addPicked}
+                        disabled={picked.size === 0 || saving}
+                        className="w-full py-2 rounded-xl text-xs font-bold text-white disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)' }}
+                      >
+                        {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                        {picked.size === 0 ? 'Tick results to add' : `Add ${picked.size} source${picked.size === 1 ? '' : 's'}`}
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -226,10 +282,10 @@ export function ContextPanel({
                   <div className="text-center py-12 px-4 space-y-2">
                     <Database className="w-10 h-10 mx-auto opacity-25 text-muted-foreground" />
                     <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                      No sources in context
+                      No sources yet
                     </p>
                     <p className="text-[11px] text-muted-foreground leading-relaxed">
-                      Enable <strong>Smart Search</strong> or attach a file to discover matching knowledge documents.
+                      Ask a question and the AI searches your libraries when it needs to. You can also add sources yourself with <strong>+</strong>.
                     </p>
                   </div>
                 ) : (
@@ -256,8 +312,6 @@ export function ContextPanel({
                           background: 'var(--bg-base)',
                           border: isUserAtt
                             ? '1px solid rgba(232,121,12, 0.4)'
-                            : isReviewMode
-                            ? '1px solid rgba(30,58,138,0.25)'
                             : '1px solid var(--border)',
                           boxShadow: isUserAtt ? '0 2px 12px rgba(232,121,12, 0.15)' : '0 2px 8px rgba(0,0,0,0.15)',
                         }}
@@ -434,39 +488,21 @@ export function ContextPanel({
                   background: 'var(--bg-elevated)',
                 }}
               >
-                {isReviewMode ? (
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={onGenerateAnswer}
-                    disabled={activeContext.length === 0 || isGeneratingAnswer}
-                    className="w-full py-2.5 px-4 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{
-                      background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)',
-                      color: 'white',
-                      boxShadow: '0 4px 16px rgba(30,58,138,0.35)',
-                    }}
-                  >
-                    {isGeneratingAnswer ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Generating Answer...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="w-4 h-4" />
-                        <span>Generate Answer ({activeContext.length} Sources)</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </>
-                    )}
-                  </motion.button>
-                ) : (
-                  <div className="text-center">
-                    <p className="text-[10px] text-muted-foreground">
-                      Active context is preserved across messages in this chat.
-                    </p>
-                  </div>
-                )}
+                <motion.button
+                  whileHover={{ scale: canRegenerate && !isBusy ? 1.02 : 1 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={onRegenerate}
+                  disabled={!canRegenerate || isBusy || activeContext.length === 0}
+                  className="w-full py-2.5 px-4 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed text-white"
+                  style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)' }}
+                  title="Answer the last question again using only these sources (no new search)"
+                >
+                  {isBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  <span>Regenerate answer from these sources</span>
+                </motion.button>
+                <p className="text-[10px] text-muted-foreground text-center mt-1.5">
+                  Remove or add sources, then regenerate. No new search is run.
+                </p>
               </div>
             </motion.div>
           )}

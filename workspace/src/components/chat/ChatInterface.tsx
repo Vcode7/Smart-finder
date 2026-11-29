@@ -1,19 +1,24 @@
 'use client';
-// src/components/chat/ChatInterface.tsx — Full Interactive Research Chat with Smart Search Context Workflow, File Uploads, & Sources Review
+// src/components/chat/ChatInterface.tsx — research chat: the user asks (with files, if any) and the AI
+// decides whether to search the libraries (and the internet, when switched on), reads what it found,
+// and answers. Sources can be edited in the sidebar and the answer regenerated from them; prompts can
+// be saved as skills; answers can be downloaded as a report PDF.
 
-import { useState, useRef, useEffect, FormEvent, ChangeEvent, DragEvent } from 'react';
+import { useState, useRef, useEffect, ChangeEvent, DragEvent } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Send, Sparkles, Bot, Loader2, Globe, Database, BookOpen, Calendar, Share2,
-  Paperclip, FileText, X, CheckCircle2, ArrowRight,
+  Send, Sparkles, Bot, Loader2, Globe, Database, Paperclip, FileText, X, CheckCircle2, Search,
+  BookOpen, ListChecks, FileDown, UserSearch, Film, Circle,
 } from 'lucide-react';
-import { useChatStore, ContextItem, Citation, ChatMessage } from '@/store/chat';
-import SearchModeSelector from './SearchModeSelector';
+import { useChatStore, type ChatMessage, type Skill } from '@/store/chat';
 import ContextPanel from './ContextPanel';
 import InteractiveMessageItem from './InteractiveMessageItem';
+import SkillsMenu from './SkillsMenu';
+import SaveSkillDialog from './SaveSkillDialog';
+import ExportPdfDialog from './ExportPdfDialog';
 import DocumentMetadataModal from '@/components/modals/DocumentMetadataModal';
 import { toast } from 'sonner';
-import { apiErrorMessage, readJson } from '@/lib/utils/api';
+import { askChat, toChatMessage, type AskStep } from '@/lib/chat/ask';
 import { useWarmModels } from '@/hooks/useWarmModels';
 
 interface AttachedFile {
@@ -25,39 +30,8 @@ interface AttachedFile {
   type: string;
 }
 
-interface ExtractedSearchInfo {
-  searchQuery?: string;
-  keywords?: string[];
-  searchTerms?: string[];
-  intent?: string;
-}
-
-type WorkflowState = 'idle' | 'extracting_query' | 'searching_sources' | 'reviewing_sources' | 'generating_answer';
-
-/** One result of /api/search/smart (local or internet). */
-interface SearchResultItem {
-  id?: string;
-  sourceId?: string;
-  title?: string;
-  snippet?: string;
-  relevanceScore?: number;
-  fileType?: string;
-  page?: number;
-  section?: string;
-  filePath?: string;
-  startTime?: number;
-  url?: string;
-  thumbnail?: string;
-  author?: string;
-  domain?: string;
-  publishedDate?: string;
-  metadata?: Record<string, unknown>;
-}
-
-interface SentMessages {
-  userMessage: { id: string; content: string };
-  assistantMessage: { id: string; content: string; citations?: Citation[] };
-}
+const ACCEPT = 'image/*,audio/*,video/*,.pdf,.docx,.doc,.pptx,.ppt,.xlsx,.xls,.csv,.txt,.md,.rtf,.odt';
+const PLACEHOLDER = '{{input}}';
 
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
 
@@ -65,44 +39,60 @@ let tempSeq = 0;
 /** Id of an optimistic message until the server returns the stored one. */
 const newTempId = () => `temp-${Date.now()}-${++tempSeq}`;
 
-/** The confirmed user message and its answer, as the backend stored them. */
-function toMessages(data: SentMessages): ChatMessage[] {
-  const now = new Date().toISOString();
-  return [
-    { id: data.userMessage.id, role: 'user', content: data.userMessage.content, createdAt: now },
-    {
-      id: data.assistantMessage.id, role: 'assistant', content: data.assistantMessage.content,
-      citations: data.assistantMessage.citations || [], createdAt: now,
-    },
-  ];
-}
+const kindOf = (mime: string) =>
+  mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'document';
 
-function TypingIndicator({ statusText }: { statusText?: string }) {
+const STEPS: { key: AskStep; label: string; icon: typeof Search }[] = [
+  { key: 'planning', label: 'Plan', icon: Sparkles },
+  { key: 'searching', label: 'Search', icon: Search },
+  { key: 'reading', label: 'Read', icon: BookOpen },
+  { key: 'writing', label: 'Write', icon: FileText },
+];
+
+/** Live progress of an answer: plan → search → read → write. */
+function AskProgress({ step, detail }: { step: AskStep; detail: string }) {
+  const current = STEPS.findIndex((s) => s.key === step);
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex gap-3">
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="flex gap-3"
+      role="status"
+      aria-live="polite"
+      aria-label="Answer progress"
+    >
       <div
         className="w-9 h-9 rounded-2xl flex-shrink-0 flex items-center justify-center shadow-md"
         style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)' }}
       >
         <Bot className="w-4 h-4 text-white" />
       </div>
-      <div className="px-5 py-3.5 rounded-3xl" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            {[0, 1, 2].map((i) => (
-              <motion.div
-                key={i}
-                className="w-2 h-2 rounded-full"
-                style={{ background: '#1e3a8a' }}
-                animate={{ y: [0, -4, 0] }}
-                transition={{ duration: 0.6, repeat: Infinity, delay: i * 0.15 }}
-              />
-            ))}
-          </div>
-          {statusText && (
-            <span className="text-xs text-muted-foreground ml-2 font-medium">{statusText}</span>
-          )}
+      <div className="px-4 py-3 rounded-3xl space-y-2 min-w-0" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {STEPS.map((s, i) => {
+            const done = current > i;
+            const active = current === i;
+            const Icon = s.icon;
+            return (
+              <span key={s.key} className="flex items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                    active
+                      ? 'bg-cyan-500/15 text-cyan-400 border-cyan-500/40'
+                      : done
+                      ? 'text-emerald-400 border-emerald-500/30'
+                      : 'text-zinc-500 border-[var(--border)]'
+                  }`}
+                >
+                  {active ? <Loader2 className="w-3 h-3 animate-spin" /> : done ? <CheckCircle2 className="w-3 h-3" /> : <Icon className="w-3 h-3" />}
+                  {s.label}
+                </span>
+                {i < STEPS.length - 1 && <Circle className="w-1 h-1 text-zinc-600 fill-current" />}
+              </span>
+            );
+          })}
         </div>
+        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{detail}</p>
       </div>
     </motion.div>
   );
@@ -114,13 +104,11 @@ export default function ChatInterface() {
   const [inspectSourceId, setInspectSourceId] = useState<string | null>(null);
   const [inspectTimestamp, setInspectTimestamp] = useState<number | undefined>(undefined);
 
-  // Smart Search & Attachment states
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const [workflowState, setWorkflowState] = useState<WorkflowState>('idle');
-  const [workflowProgressText, setWorkflowProgressText] = useState('');
-  const [extractedInfo, setExtractedInfo] = useState<ExtractedSearchInfo | null>(null);
-  const [pendingPrompt, setPendingPrompt] = useState('');
+  const [progress, setProgress] = useState<{ step: AskStep; detail: string } | null>(null);
+  const [skillPrompt, setSkillPrompt] = useState<string | null>(null);
+  const [exportIds, setExportIds] = useState<string[] | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const attachedFilesRef = useRef<AttachedFile[]>([]);
@@ -132,43 +120,32 @@ export default function ChatInterface() {
     setActiveChatId,
     messages,
     setMessages,
-    searchMode,
     isSending,
     sendingChatId,
     setSending,
     addMessage,
     activeContext,
-    setActiveContext,
-    isSmartSearchEnabled,
-    setIsSmartSearchEnabled,
+    setChatContext,
     isLoading: isLoadingChat,
     setLoading: setLoadingChat,
     createChat,
     refreshChats,
+    enableInternetSources,
+    setEnableInternetSources,
+    selectionMode,
+    setSelectionMode,
+    selectedMessageIds,
+    toggleSelected,
   } = useChatStore();
   // Waiting for an answer in the chat on screen (another chat may still be answering)
   const isTyping = isSending && sendingChatId === activeChatId;
 
   const [isContextOpen, setIsContextOpen] = useState(activeContext.length > 0);
-  // Open the sources drawer whenever sources are added (here, from search or a source modal)
+  // Open the sources drawer whenever sources are added
   const [contextCount, setContextCount] = useState(activeContext.length);
   if (activeContext.length !== contextCount) {
     setContextCount(activeContext.length);
     if (activeContext.length > contextCount) setIsContextOpen(true);
-  }
-
-  // Opening another chat (sidebar, palette, new chat) drops this one's unfinished Smart
-  // Search workflow; chats this component creates itself keep it running.
-  const [shownChatId, setShownChatId] = useState(activeChatId);
-  const [ownChatId, setOwnChatId] = useState<string | null>(null);
-  if (activeChatId !== shownChatId) {
-    setShownChatId(activeChatId);
-    if (activeChatId !== ownChatId) {
-      setWorkflowState('idle');
-      setWorkflowProgressText('');
-      setExtractedInfo(null);
-      setPendingPrompt('');
-    }
   }
 
   useEffect(() => {
@@ -177,7 +154,7 @@ export default function ChatInterface() {
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isTyping, workflowState]);
+  }, [messages, isTyping, progress?.step]);
 
   // Release attachment preview object URLs on unmount
   useEffect(() => () => {
@@ -189,12 +166,7 @@ export default function ChatInterface() {
     setAttachedFiles([]);
   };
 
-  // Remove an optimistic message (failed send); reads fresh store state, not a stale closure
-  const dropMessage = (id: string) => {
-    setMessages(useChatStore.getState().messages.filter((m) => m.id !== id));
-  };
-
-  // Load the messages and saved sources of the chat being opened
+  // Load the messages and sources of the chat being opened
   useEffect(() => {
     if (!activeChatId) return;
     let current = true;
@@ -202,43 +174,47 @@ export default function ChatInterface() {
     fetch(`/api/chats/${activeChatId}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        // Another chat was opened meanwhile, or the request failed
         if (!current || !data) return;
         // While this chat's message is being answered, its optimistic list is newer
         if (Array.isArray(data.messages) && useChatStore.getState().sendingChatId !== activeChatId) {
           setMessages(data.messages);
         }
-        if (Array.isArray(data.contextItems) && data.contextItems.length > 0) {
-          setActiveContext(data.contextItems);
-        }
+        if (Array.isArray(data.contextItems)) setChatContext(activeChatId, data.contextItems);
       })
       .catch(() => { /* keep what is shown; the chat reloads when reopened */ })
       .finally(() => { if (current) setLoadingChat(false); });
     return () => { current = false; };
-  }, [activeChatId, setMessages, setActiveContext, setLoadingChat]);
+  }, [activeChatId, setMessages, setChatContext, setLoadingChat]);
 
-  // File Upload Handlers
-  const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      addFiles(Array.from(e.target.files));
+  /** The server's copy of a chat (after an answer failed half-way). */
+  const reloadChat = async (chatId: string) => {
+    try {
+      const res = await fetch(`/api/chats/${chatId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (useChatStore.getState().activeChatId === chatId) setMessages(data.messages || []);
+      setChatContext(chatId, data.contextItems || []);
+    } catch {
+      // keep what is shown
     }
-    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  // File attachments
   const addFiles = (files: File[]) => {
-    const newItems: AttachedFile[] = files.map((file) => {
-      const isImg = file.type.startsWith('image/');
-      return {
-        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        file,
-        name: file.name,
-        size: file.size,
-        previewUrl: isImg ? URL.createObjectURL(file) : undefined,
-        type: file.type || 'application/octet-stream',
-      };
-    });
+    const newItems: AttachedFile[] = files.map((file) => ({
+      id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      file,
+      name: file.name,
+      size: file.size,
+      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined,
+      type: file.type || 'application/octet-stream',
+    }));
     setAttachedFiles((prev) => [...prev, ...newItems]);
-    toast.success(`Attached ${files.length} file${files.length > 1 ? 's' : ''}`);
+  };
+
+  const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files.length > 0) addFiles(Array.from(e.target.files));
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const removeAttachedFile = (id: string) => {
@@ -249,308 +225,20 @@ export default function ChatInterface() {
     });
   };
 
-  const handleDragOver = (e: DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = () => {
-    setIsDragging(false);
-  };
-
+  const handleDragOver = (e: DragEvent) => { e.preventDefault(); setIsDragging(true); };
+  const handleDragLeave = () => setIsDragging(false);
   const handleDrop = (e: DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      addFiles(Array.from(e.dataTransfer.files));
-    }
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) addFiles(Array.from(e.dataTransfer.files));
   };
 
-  // 1. SMART SEARCH WORKFLOW EXECUTION
-  const handleSmartSearchFlow = async (textPrompt: string) => {
-    if (!textPrompt.trim() && attachedFiles.length === 0) {
-      toast.error('Please enter a search prompt or attach a reference document/image');
-      return;
-    }
-
-    const currentPrompt = textPrompt.trim();
-    setPendingPrompt(currentPrompt);
-    setWorkflowState('extracting_query');
-    setWorkflowProgressText('Extracting search query, keywords & search terms with LLM...');
-
-    try {
-      // Step A: Send input to LLM to generate clean search query, keywords, and search terms
-      const extractFor = async (att?: AttachedFile) => {
-        const fd = new FormData();
-        if (currentPrompt) fd.append('query', currentPrompt);
-        if (att) fd.append('file', att.file);
-        const res = await fetch('/api/search/extract-query', { method: 'POST', body: fd });
-        if (!res.ok) throw new Error('Failed to generate search query from LLM');
-        return (await res.json()) as ExtractedSearchInfo & { fileSnippet?: string };
-      };
-
-      // The first attachment drives the search; every attachment gets its own extracted snippet
-      const [extractedData, ...extraExtracts] = await Promise.all(
-        attachedFiles.length > 0 ? attachedFiles.map((att) => extractFor(att)) : [extractFor()]
-      );
-      setExtractedInfo(extractedData);
-      const snippetsByAttachment = [extractedData, ...extraExtracts].map((d) => d?.fileSnippet);
-
-      // Step B: Run document search logic matching Smart Finder with relativeThreshold = 0.20 (20%)
-      setWorkflowState('searching_sources');
-      setWorkflowProgressText(
-        `Searching ${searchMode === 'local' ? 'your libraries' : 'your libraries & the internet'} (relative similarity threshold 20%)...`
-      );
-
-      const smartFormData = new FormData();
-      const hasImageOnly = attachedFiles.length > 0 && attachedFiles[0].file.type.startsWith('image/') && !currentPrompt;
-      const baseQuery = hasImageOnly ? (extractedData.keywords?.length ? extractedData.keywords.join(' ') : '') : (extractedData.searchQuery || currentPrompt);
-      // Additional attachments contribute their keywords to the query
-      const extraKeywords = extraExtracts.flatMap((d) => d?.keywords || []).slice(0, 6);
-      const targetQuery = [baseQuery, ...extraKeywords].filter(Boolean).join(' ').trim();
-      if (targetQuery) {
-        smartFormData.append('query', targetQuery);
-      }
-      smartFormData.append('relativeThreshold', '0.20'); // 20% relative threshold
-      smartFormData.append('enableInternet', searchMode === 'local' ? 'false' : 'true');
-      if (attachedFiles.length > 0) {
-        smartFormData.append('file', attachedFiles[0].file);
-      }
-
-      const searchRes = await fetch('/api/search/smart', {
-        method: 'POST',
-        body: smartFormData,
-      });
-
-      if (!searchRes.ok) {
-        throw new Error('Smart Finder document search failed');
-      }
-
-      const searchData = await searchRes.json();
-      const localDocs: SearchResultItem[] = searchData.local?.documents || [];
-      const localVideos: SearchResultItem[] = searchData.local?.videos || [];
-      const localAudio: SearchResultItem[] = searchData.local?.audio || [];
-      const localImages: SearchResultItem[] = searchData.local?.images || [];
-      const internetWeb: SearchResultItem[] = searchData.internet?.web || [];
-      const internetNews: SearchResultItem[] = searchData.internet?.news || [];
-      const internetPapers: SearchResultItem[] = searchData.internet?.papers || [];
-      const internetVideos: SearchResultItem[] = searchData.internet?.videos || [];
-      const internetImages: SearchResultItem[] = searchData.internet?.images || [];
-
-      // Map discovered items into ContextItem[]
-      const discoveredItems: ContextItem[] = [];
-
-      // 1. Prioritize user-attached document/image as the primary context item
-      if (attachedFiles.length > 0) {
-        attachedFiles.forEach((att, idx) => {
-          const isImg = att.file.type.startsWith('image/');
-          const attSnippet = snippetsByAttachment[idx];
-          discoveredItems.push({
-            id: `attached-${att.id || idx}`,
-            type: isImg ? 'image' : 'document',
-            title: `[Attached ${isImg ? 'Image' : 'Document'}] ${att.name}`,
-            snippet: attSnippet || `User attached ${isImg ? 'image' : 'document'}: ${att.name} (${(att.size / 1024).toFixed(1)} KB)`,
-            relevanceScore: 1.0,
-            // No blob: preview URL here — context is persisted and the URL dies with the page
-            metadata: {
-              isUserAttachment: true,
-              fileName: att.name,
-              fileSize: att.size,
-              fileType: att.type,
-              extractedSnippet: attSnippet,
-            },
-          });
-        });
-      }
-
-      // 2. Local Knowledge Repository Sources
-      localDocs.forEach((d) => {
-        const cleanSid = String(d.sourceId || d.id || '').replace(/^src-/, '');
-        discoveredItems.push({
-          id: d.id || `doc-${cleanSid}`,
-          type: 'document',
-          title: d.title || 'Document',
-          snippet: d.snippet || '',
-          relevanceScore: d.relevanceScore,
-          metadata: {
-            sourceId: cleanSid,
-            fileType: d.fileType,
-            page: d.page,
-            section: d.section,
-            filePath: d.filePath,
-            ...d.metadata,
-          },
-        });
-      });
-
-      localVideos.forEach((v) => {
-        const cleanSid = String(v.sourceId || v.id || '').replace(/^src-/, '');
-        discoveredItems.push({
-          id: v.id || `video-${cleanSid}-${v.startTime ?? 0}`,
-          type: 'video',
-          title: v.title || 'Video',
-          snippet: v.snippet || '',
-          relevanceScore: v.relevanceScore,
-          metadata: {
-            sourceId: cleanSid,
-            timestamp: v.startTime,
-            url: v.url,
-            ...v.metadata,
-          },
-        });
-      });
-
-      localAudio.forEach((a) => {
-        const cleanSid = String(a.sourceId || a.id || '').replace(/^src-/, '');
-        discoveredItems.push({
-          id: a.id || `audio-${cleanSid}-${a.startTime ?? 0}`,
-          type: 'audio',
-          title: a.title || 'Audio Recording',
-          snippet: a.snippet || '',
-          relevanceScore: a.relevanceScore,
-          metadata: {
-            sourceId: cleanSid,
-            timestamp: a.startTime,
-            ...a.metadata,
-          },
-        });
-      });
-
-      localImages.forEach((img) => {
-        const cleanSid = String(img.sourceId || img.id || '').replace(/^src-/, '');
-        discoveredItems.push({
-          id: img.id || `image-${cleanSid}`,
-          type: 'image',
-          title: img.title || 'Image',
-          snippet: img.snippet || '',
-          relevanceScore: img.relevanceScore,
-          metadata: {
-            sourceId: cleanSid,
-            ...img.metadata,
-          },
-        });
-      });
-
-      // 3. Live Internet Sources (Videos, Web, News, Papers, Images)
-      internetVideos.forEach((v) => {
-        discoveredItems.push({
-          id: v.id || `yt-${Math.random().toString(36).slice(2, 9)}`,
-          type: 'video',
-          title: v.title || 'YouTube Video',
-          snippet: v.snippet || '',
-          relevanceScore: v.relevanceScore || 0.90,
-          metadata: {
-            url: v.url,
-            thumbnail: v.thumbnail,
-            author: v.author,
-            domain: v.domain || 'youtube.com',
-            publishedDate: v.publishedDate,
-            isInternet: true,
-          },
-        });
-      });
-
-      internetWeb.forEach((w) => {
-        discoveredItems.push({
-          id: w.id || `web-${Math.random().toString(36).slice(2, 9)}`,
-          type: 'web',
-          title: w.title || 'Web Page',
-          snippet: w.snippet || '',
-          relevanceScore: w.relevanceScore || 0.92,
-          metadata: {
-            url: w.url,
-            domain: w.domain,
-            publishedDate: w.publishedDate,
-            thumbnail: w.thumbnail,
-            isInternet: true,
-          },
-        });
-      });
-
-      internetNews.forEach((n) => {
-        discoveredItems.push({
-          id: n.id || `news-${Math.random().toString(36).slice(2, 9)}`,
-          type: 'web',
-          title: n.title || 'News Article',
-          snippet: n.snippet || '',
-          relevanceScore: n.relevanceScore || 0.89,
-          metadata: {
-            url: n.url,
-            domain: n.domain,
-            author: n.author,
-            publishedDate: n.publishedDate,
-            isInternet: true,
-          },
-        });
-      });
-
-      internetPapers.forEach((p) => {
-        discoveredItems.push({
-          id: p.id || `paper-${Math.random().toString(36).slice(2, 9)}`,
-          type: 'document',
-          title: p.title || 'Academic Paper',
-          snippet: p.snippet || '',
-          relevanceScore: p.relevanceScore || 0.90,
-          metadata: {
-            url: p.url,
-            domain: p.domain,
-            author: p.author,
-            publishedDate: p.publishedDate,
-            isInternet: true,
-          },
-        });
-      });
-
-      internetImages.forEach((img) => {
-        discoveredItems.push({
-          id: img.id || `img-${Math.random().toString(36).slice(2, 9)}`,
-          type: 'image',
-          title: img.title || 'Internet Image',
-          snippet: img.snippet || '',
-          relevanceScore: img.relevanceScore || 0.88,
-          metadata: {
-            url: img.url,
-            thumbnail: img.thumbnail,
-            domain: img.domain,
-            isInternet: true,
-          },
-        });
-      });
-
-      // User attachments first; then local results by real relevance; internet results keep
-      // provider order after them (their scores are fixed placeholders, not comparable).
-      const rank = (item: ContextItem) => (item.metadata?.isUserAttachment ? 0 : item.metadata?.isInternet ? 2 : 1);
-      discoveredItems.sort((a, b) => rank(a) - rank(b) || (b.relevanceScore || 0) - (a.relevanceScore || 0));
-
-      // Populate right sidebar with discovered sources (replacing previous source set when re-run)
-      setActiveContext(discoveredItems);
-      setIsContextOpen(true);
-      setWorkflowState('reviewing_sources');
-      setWorkflowProgressText(
-        `Discovered ${discoveredItems.length} matching sources. Review and remove unwanted items, then click Generate Answer.`
-      );
-
-      if (discoveredItems.length > 0) {
-        toast.success(`Found ${discoveredItems.length} sources matching 20% relative similarity.`);
-      } else {
-        toast.info('No documents matched the 20% threshold. You can still generate an answer or refine your prompt.');
-      }
-    } catch (err) {
-      toast.error(errorText(err, 'Smart search failed. Please try again.'));
-      setWorkflowState('idle');
-    }
-  };
-
-  // The server chat is created with its first message. It starts with the sources chosen
-  // before it existed and keeps this component's workflow running.
+  // The server chat is created with its first message (or its first hand-picked source)
   const ensureChat = async (title: string): Promise<string | null> => {
     if (activeChatId) return activeChatId;
     try {
       const chat = await createChat(title);
-      const context = useChatStore.getState().activeContext;
-      setOwnChatId(chat.id);
       setActiveChatId(chat.id);
-      setActiveContext(context);
       return chat.id;
     } catch {
       toast.error('Failed to start a chat');
@@ -563,142 +251,78 @@ export default function ChatInterface() {
     if (useChatStore.getState().sendingChatId === chatId) setSending(false);
   };
 
-  // Replace the optimistic message with the stored pair, unless another chat was opened
-  // meanwhile (that chat shows its own messages; this answer is on the server).
-  const showSent = (chatId: string, tempId: string, data: SentMessages) => {
-    const s = useChatStore.getState();
-    if (s.activeChatId !== chatId) return;
-    setMessages([...s.messages.filter((m) => m.id !== tempId), ...toMessages(data)]);
-  };
-
-  // 2. GENERATE ANSWER USING CONFIRMED CONTEXT
-  const handleGenerateAnswer = async () => {
-    const promptToUse =
-      pendingPrompt ||
-      input.trim() ||
-      extractedInfo?.searchQuery ||
-      (activeContext.length > 0
-        ? 'Synthesize the provided research context and summarize key findings.'
-        : '');
-    if (!promptToUse && activeContext.length === 0) {
-      toast.error('Please enter a question or provide context to generate an answer.');
-      return;
-    }
-
-    const confirmedContext = activeContext;
-    const chatId = await ensureChat(promptToUse || extractedInfo?.searchQuery || 'Smart Search Chat');
-    if (!chatId) return;
-
-    setWorkflowState('generating_answer');
-    setSending(true, chatId);
-
-    // Persist confirmed context on the backend
-    try {
-      await fetch(`/api/chats/${chatId}/context`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contextItems: confirmedContext }),
-      });
-    } catch {
-      // The message request below stores its context items too
-    }
-
-    // Optimistic user message in UI
-    const tempId = newTempId();
-    addMessage({
-      id: tempId,
-      role: 'user',
-      content: promptToUse,
-      createdAt: new Date().toISOString(),
-    });
-
-    try {
-      const res = await fetch(`/api/chats/${chatId}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: promptToUse,
-          contextItems: confirmedContext,
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error(apiErrorMessage(await readJson(res), 'Failed to generate response'));
-      }
-
-      showSent(chatId, tempId, await res.json());
-      refreshChats();
-
-      // Confirmed sources stay active for follow-up questions, which are answered from
-      // them directly (Smart Search turns off so they don't re-run the search)
-      setIsSmartSearchEnabled(false);
-      setInput('');
-      setPendingPrompt('');
-      clearAttachments();
-      setWorkflowState('idle');
-      toast.success('Answer generated! Confirmed sources remain active for this chat session.');
-    } catch (err) {
-      dropMessage(tempId);
-      toast.error(errorText(err, 'Generation failed.'));
-      setWorkflowState('reviewing_sources'); // allow re-clicking generate
-    } finally {
-      endSending(chatId);
-    }
-  };
-
-  // 3. REGULAR MESSAGE SUBMIT (WHEN SMART SEARCH IS DISABLED)
-  const handleSubmitWithText = async (textToSend: string, opts: { forceSmart?: boolean } = {}) => {
-    if (!textToSend.trim() && attachedFiles.length === 0) return;
+  /** Asks the agent; with `regenerate`, answers the last question again from the current sources. */
+  const runAsk = async (text: string, opts: { regenerate?: boolean } = {}) => {
+    const regenerate = Boolean(opts.regenerate);
+    const files = regenerate ? [] : attachedFiles.map((a) => a.file);
+    const message = text.trim();
+    if (!regenerate && !message && files.length === 0) return;
     if (isTyping) return;
-
-    // If Smart Search is enabled or files are attached, route through the Smart Search workflow!
-    if (opts.forceSmart || isSmartSearchEnabled || attachedFiles.length > 0) {
-      handleSmartSearchFlow(textToSend);
+    if (message.includes(PLACEHOLDER)) {
+      toast.error(`Replace ${PLACEHOLDER} in the prompt first`);
       return;
     }
 
-    const userMsg = textToSend.trim();
-    const context = activeContext;
-    const chatId = await ensureChat(userMsg);
+    const chatId = await ensureChat(message || files[0]?.name || 'New Chat');
     if (!chatId) return;
 
-    setInput('');
-    setSending(true, chatId);
-
-    // Optimistic user message
     const tempId = newTempId();
-    addMessage({ id: tempId, role: 'user', content: userMsg, createdAt: new Date().toISOString() });
-
-    try {
-      const res = await fetch(`/api/chats/${chatId}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMsg, contextItems: context }),
+    if (!regenerate) {
+      addMessage({
+        id: tempId,
+        role: 'user',
+        content: message || `Summarise the attached file${files.length > 1 ? 's' : ''}.`,
+        meta: { attachments: attachedFiles.map((a) => ({ name: a.name, kind: kindOf(a.type), size: a.size })) },
+        createdAt: new Date().toISOString(),
       });
+      setInput('');
+      clearAttachments();
+      if (inputRef.current) inputRef.current.style.height = 'auto';
+    }
+    setSending(true, chatId);
+    setProgress(
+      regenerate
+        ? { step: 'reading', detail: 'Reading the current sources again' }
+        : files.length
+        ? { step: 'reading', detail: `Reading ${files.length} attached file${files.length > 1 ? 's' : ''}` }
+        : { step: 'planning', detail: 'Deciding how to answer' }
+    );
 
-      if (!res.ok) {
-        dropMessage(tempId);
-        toast.error(apiErrorMessage(await readJson(res), 'Failed to send message'));
-        return;
-      }
-
-      showSent(chatId, tempId, await res.json());
+    let finished = false;
+    try {
+      await askChat(chatId, { message, internet: enableInternetSources, regenerate, files }, (ev) => {
+        if (ev.type === 'status') {
+          setProgress({ step: ev.step, detail: ev.detail });
+        } else if (ev.type === 'sources') {
+          setChatContext(chatId, ev.items);
+        } else if (ev.type === 'error') {
+          toast.error(ev.detail || 'The answer could not be written');
+        } else if (ev.type === 'done') {
+          finished = true;
+          setChatContext(chatId, ev.contextItems || []);
+          const s = useChatStore.getState();
+          if (s.activeChatId !== chatId) return;      // another chat is open; this one is on the server
+          const drop = new Set([tempId, ...(ev.replacedMessageIds || [])]);
+          const kept: ChatMessage[] = s.messages.filter((m) => !drop.has(m.id));
+          const next = regenerate ? kept : [...kept, toChatMessage(ev.userMessage)];
+          setMessages([...next, toChatMessage(ev.assistantMessage)]);
+          const warnings = ev.assistantMessage.meta?.warnings || [];
+          if (warnings.length) toast.warning(warnings[0]);
+        }
+      });
+      if (!finished) await reloadChat(chatId);
       refreshChats();
-    } catch {
-      dropMessage(tempId);
-      toast.error('Message failed. Please check connection.');
+    } catch (err) {
+      toast.error(errorText(err, 'The question could not be sent. Please check the connection.'));
+      await reloadChat(chatId);
     } finally {
       endSending(chatId);
+      setProgress(null);
     }
   };
 
-  const handleSubmit = async (e?: FormEvent) => {
-    e?.preventDefault();
-    if (isSmartSearchEnabled || attachedFiles.length > 0) {
-      handleSmartSearchFlow(input);
-    } else {
-      handleSubmitWithText(input);
-    }
+  const handleSubmit = () => {
+    runAsk(input);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -708,14 +332,44 @@ export default function ChatInterface() {
     }
   };
 
+  const resizeInput = () => {
+    const t = inputRef.current;
+    if (!t) return;
+    t.style.height = 'auto';
+    t.style.height = Math.min(t.scrollHeight, 160) + 'px';
+  };
+
+  // A skill fills the input; {{input}} is selected so typing replaces it
+  const applySkill = (skill: Skill) => {
+    setEnableInternetSources(skill.internet);
+    setInput(skill.prompt);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      resizeInput();
+      el.focus();
+      const at = skill.prompt.indexOf(PLACEHOLDER);
+      if (at >= 0) el.setSelectionRange(at, at + PLACEHOLDER.length);
+      else el.setSelectionRange(skill.prompt.length, skill.prompt.length);
+    });
+    toast.info(skill.prompt.includes(PLACEHOLDER)
+      ? `“${skill.name}”: type over ${PLACEHOLDER}, then press Enter`
+      : `“${skill.name}” is ready: attach files if needed, then press Enter`);
+  };
+
   const hasMessages = messages.length > 0;
   const openingChat = isLoadingChat && !hasMessages && Boolean(activeChatId);
+  const answers = messages.filter((m) => m.role === 'assistant' && !m.id.startsWith('temp-'));
+  const lastMessage = messages[messages.length - 1];
+  const latestAnswerId = lastMessage?.role === 'assistant' ? lastMessage.id : null;
+  const canRegenerate = Boolean(activeChatId) && messages.some((m) => m.role === 'user') && !isTyping;
+  const allSelected = answers.length > 0 && answers.every((a) => selectedMessageIds.includes(a.id));
 
   return (
     <div className="flex h-full min-h-0 overflow-hidden relative">
       {/* Main chat column */}
       <div className="flex-1 flex flex-col min-w-0 h-full">
-        {openingChat && workflowState === 'idle' && (
+        {openingChat && (
           <div className="flex-1 flex items-center justify-center gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
             <Loader2 className="w-4 h-4 animate-spin" style={{ color: 'var(--accent)' }} />
             Loading conversation…
@@ -723,7 +377,7 @@ export default function ChatInterface() {
         )}
 
         {/* Empty state */}
-        {!hasMessages && !openingChat && workflowState === 'idle' && (
+        {!hasMessages && !openingChat && (
           <div className="flex-1 flex flex-col items-center justify-center px-6 sm:px-8 text-center overflow-y-auto py-8">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -731,48 +385,34 @@ export default function ChatInterface() {
               transition={{ type: 'spring', bounce: 0.2 }}
               className="max-w-2xl mx-auto space-y-6"
             >
-              {/* Badge & Glow Icon */}
               <div className="flex flex-col items-center gap-3">
                 <div
-                  className="w-16 h-16 rounded-3xl flex items-center justify-center shadow-2xl relative group"
+                  className="w-16 h-16 rounded-3xl flex items-center justify-center shadow-2xl"
                   style={{
                     background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 50%, #e8790c 100%)',
                     boxShadow: '0 0 50px rgba(30,58,138,0.35)',
                   }}
                 >
-                  <Sparkles className="w-8 h-8 text-white animate-pulse" />
-                </div>
-
-                <div
-                  className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold"
-                  style={{
-                    background: 'rgba(30,58,138,0.12)',
-                    color: '#1e3a8a',
-                    border: '1px solid rgba(30,58,138,0.25)',
-                  }}
-                >
-                  <Globe className="w-3.5 h-3.5" />
-                  <span>Multimodal Knowledge & Smart Search</span>
+                  <Sparkles className="w-8 h-8 text-white" />
                 </div>
               </div>
 
-              {/* Title & Description */}
               <div className="space-y-3">
                 <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                  Interactive Research Scout
+                  Ask about your collection
                 </h2>
-                <p className="text-sm sm:text-base leading-relaxed max-w-xl mx-auto font-normal" style={{ color: 'var(--text-secondary)' }}>
-                  Ask questions, attach reference files, or enable <strong>Smart Search</strong> to discover matching knowledge base documents, verify sources, and generate grounded answers.
+                <p className="text-sm sm:text-base leading-relaxed max-w-xl mx-auto" style={{ color: 'var(--text-secondary)' }}>
+                  Ask a question, attach a photo, document or recording, and the AI decides when to search your
+                  libraries{enableInternetSources ? ' and the internet' : ''}. Long videos and documents are read in parts.
                 </p>
               </div>
 
-              {/* Quick suggestions */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-w-xl mx-auto pt-2 text-left">
                 {[
-                  { icon: BookOpen, text: 'Explore academic research and latest technical findings on AI architectures', smart: true },
-                  { icon: Calendar, text: 'Extract chronological timelines of key policy milestones and events', smart: true },
-                  { icon: Share2, text: 'Map entity knowledge graphs across connected organizations and people', smart: false },
-                  { icon: Globe, text: 'Synthesize cross-source perspectives and compare findings across media', smart: false },
+                  { icon: UserSearch, text: 'Which events has the person in this photo attended? Summarise each event.', attach: true },
+                  { icon: Film, text: 'Summarise the key points of the attached recording, with times.', attach: true },
+                  { icon: ListChecks, text: 'List the decisions recorded in my documents about the annual budget.', attach: false },
+                  { icon: BookOpen, text: 'Build a timeline of the project from my files.', attach: false },
                 ].map((s) => {
                   const Icon = s.icon;
                   return (
@@ -782,20 +422,19 @@ export default function ChatInterface() {
                       whileTap={{ scale: 0.985 }}
                       onClick={() => {
                         setInput(s.text);
-                        if (s.smart) setIsSmartSearchEnabled(true);
-                        handleSubmitWithText(s.text, { forceSmart: s.smart });
+                        requestAnimationFrame(() => { resizeInput(); inputRef.current?.focus(); });
+                        if (s.attach) fileInputRef.current?.click();
                       }}
                       className="flex items-start gap-3 p-3.5 rounded-2xl text-left text-xs transition-all shadow-sm group hover:border-cyan-500/40"
-                      style={{
-                        background: 'var(--bg-elevated)',
-                        border: '1px solid var(--border)',
-                        color: 'var(--text-secondary)',
-                      }}
+                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
                     >
                       <div className="p-2 rounded-xl bg-cyan-500/10 text-cyan-400 flex-shrink-0 group-hover:bg-cyan-500/20 transition-colors">
                         <Icon className="w-4 h-4" />
                       </div>
-                      <span className="leading-relaxed font-medium group-hover:text-[var(--text-primary)] transition-colors">{s.text}</span>
+                      <span className="leading-relaxed font-medium group-hover:text-[var(--text-primary)] transition-colors">
+                        {s.text}
+                        {s.attach && <span className="block text-[10px] mt-1 text-cyan-400">Attach a file first</span>}
+                      </span>
                     </motion.button>
                   );
                 })}
@@ -804,195 +443,84 @@ export default function ChatInterface() {
           </div>
         )}
 
+        {/* Select-for-report bar */}
+        {hasMessages && answers.length > 0 && (
+          <div className="flex items-center justify-end gap-2 px-4 sm:px-8 pt-3 flex-wrap">
+            {selectionMode ? (
+              <>
+                <span className="text-xs font-semibold mr-auto" style={{ color: 'var(--text-secondary)' }}>
+                  {selectedMessageIds.length} of {answers.length} answer{answers.length === 1 ? '' : 's'} selected
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (allSelected) setSelectionMode(true);
+                    else answers.forEach((a) => { if (!selectedMessageIds.includes(a.id)) toggleSelected(a.id); });
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border)] hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {allSelected ? 'Clear' : 'Select all'}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedMessageIds.length === 0}
+                  onClick={() => setExportIds([...selectedMessageIds])}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 disabled:opacity-50"
+                  style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)' }}
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  Download PDF ({selectedMessageIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectionMode(false)}
+                  className="p-1.5 rounded-xl hover:bg-[var(--bg-hover)]"
+                  style={{ color: 'var(--text-muted)' }}
+                  aria-label="Leave select mode"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSelectionMode(true)}
+                className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border)] hover:bg-[var(--bg-hover)] flex items-center gap-1.5"
+                style={{ color: 'var(--text-secondary)' }}
+                title="Pick answers to download together as one report"
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                Select answers for a report
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Messages feed */}
-        {(hasMessages || workflowState !== 'idle') && (
+        {hasMessages && (
           <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6">
             {messages.map((msg) => (
               <InteractiveMessageItem
                 key={msg.id}
                 msg={msg}
-                onSendFollowup={(q) => handleSubmitWithText(q)}
+                onSendFollowup={(q) => runAsk(q)}
                 onOpenSourceModal={(sourceId, timestamp) => {
                   setInspectSourceId(sourceId);
                   setInspectTimestamp(timestamp);
                 }}
+                selectable={selectionMode && msg.role === 'assistant' && !msg.id.startsWith('temp-')}
+                selected={selectedMessageIds.includes(msg.id)}
+                onToggleSelect={() => toggleSelected(msg.id)}
+                onRegenerate={msg.id === latestAnswerId ? () => runAsk('', { regenerate: true }) : undefined}
+                onDownloadPdf={msg.role === 'assistant' && !msg.id.startsWith('temp-') ? () => setExportIds([msg.id]) : undefined}
+                onSaveSkill={msg.role === 'user' ? (prompt) => setSkillPrompt(prompt) : undefined}
+                busy={isTyping}
               />
             ))}
 
-            {/* Smart Search Workflow Stepper & Verification Card */}
-            {workflowState !== 'idle' && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="p-5 rounded-3xl border shadow-xl relative overflow-hidden"
-                style={{
-                  background: 'linear-gradient(135deg, rgba(30,58,138,0.07) 0%, rgba(123,30,30,0.07) 100%)',
-                  borderColor: 'rgba(30,58,138,0.3)',
-                }}
-              >
-                <div className="flex items-start justify-between gap-4 flex-wrap sm:flex-nowrap">
-                  <div className="flex items-start gap-3">
-                    <div className="p-2.5 rounded-2xl bg-cyan-500/20 text-cyan-400 flex-shrink-0 mt-0.5 shadow-inner">
-                      {workflowState === 'reviewing_sources' ? (
-                        <CheckCircle2 className="w-5 h-5 text-cyan-400" />
-                      ) : (
-                        <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
-                      )}
-                    </div>
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5" />
-                          Smart Search Workflow
-                        </h4>
-                        <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 font-semibold border border-cyan-500/30">
-                          {workflowState === 'extracting_query' && 'Phase 1: Query & Keyword Extraction'}
-                          {workflowState === 'searching_sources' && 'Phase 2: Smart Finder Retrieval (20% threshold)'}
-                          {workflowState === 'reviewing_sources' && 'Phase 3: Review Matched Sources'}
-                          {workflowState === 'generating_answer' && 'Phase 4: Generating Grounded Answer'}
-                        </span>
-                      </div>
-
-                      <p className="text-sm font-medium text-[var(--text-primary)]">
-                        {workflowProgressText}
-                      </p>
-
-                      {extractedInfo?.searchQuery && (
-                        <div className="flex items-center gap-2 pt-1 flex-wrap text-xs">
-                          <span className="text-muted-foreground font-medium">Clean Query:</span>
-                          <span className="font-semibold text-cyan-300 bg-[var(--bg-base)] px-2 py-0.5 rounded-lg border border-cyan-500/30">
-                            &ldquo;{extractedInfo.searchQuery}&rdquo;
-                          </span>
-                          {extractedInfo.keywords && extractedInfo.keywords.length > 0 && (
-                            <span className="text-[11px] text-muted-foreground">
-                              Keywords: {extractedInfo.keywords.slice(0, 4).join(', ')}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Ranked Discovered Sources Preview directly inside chat */}
-                      {workflowState === 'reviewing_sources' && activeContext.length > 0 && (
-                        <div className="mt-3 pt-3 border-t border-cyan-500/20 space-y-2">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-bold text-cyan-400 uppercase tracking-wider text-[10px]">
-                              Top Ranked Matches ({activeContext.length})
-                            </span>
-                            <button
-                              onClick={() => setIsContextOpen(true)}
-                              className="text-[11px] text-cyan-400 hover:underline flex items-center gap-1 font-medium"
-                            >
-                              <span>Inspect in sidebar</span>
-                              <ArrowRight className="w-3 h-3" />
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1">
-                            {activeContext.slice(0, 4).map((item, idx) => {
-                              const rawScore = item.relevanceScore;
-                              const safeScore = rawScore === undefined || rawScore === null || isNaN(rawScore) ? 0 : rawScore > 1 ? Math.min(100, Math.round(rawScore)) : Math.round(rawScore * 100);
-                              const isAtt = Boolean(item.metadata?.isUserAttachment);
-                              const cleanSid = item.metadata?.sourceId ? String(item.metadata.sourceId).replace(/^src-/, '') : null;
-                              return (
-                                <div
-                                  key={item.id || idx}
-                                  onClick={() => {
-                                    if (cleanSid) {
-                                      setInspectSourceId(cleanSid);
-                                    } else if (item.metadata?.url) {
-                                      window.open(String(item.metadata.url), '_blank');
-                                    }
-                                  }}
-                                  className="p-2.5 rounded-xl bg-[var(--bg-base)]/80 border border-cyan-500/20 hover:border-cyan-500/40 transition-all cursor-pointer flex items-start gap-2 text-left"
-                                >
-                                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 mt-0.5 ${
-                                    idx === 0
-                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                                      : 'bg-zinc-800 text-zinc-400 border border-zinc-700/50'
-                                  }`}>
-                                    {isAtt ? 'User File' : idx === 0 ? '🏆 #1' : `#${idx + 1}`}
-                                  </span>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex items-center justify-between gap-1">
-                                      <h5 className="text-[11px] font-bold truncate text-[var(--text-primary)]">
-                                        {item.title}
-                                      </h5>
-                                      <span className="text-[10px] font-mono text-cyan-400 font-bold flex-shrink-0">
-                                        {safeScore}%
-                                      </span>
-                                    </div>
-                                    {item.snippet && (
-                                      <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">
-                                        {item.snippet}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {workflowState === 'reviewing_sources' && (
-                    <div className="flex items-center gap-2 flex-shrink-0 w-full sm:w-auto justify-end pt-2 sm:pt-0">
-                      <button
-                        onClick={() => setIsContextOpen(true)}
-                        className="px-3.5 py-2 rounded-2xl text-xs font-semibold bg-[var(--bg-elevated)] border border-[var(--border)] hover:bg-[var(--bg-hover)] text-zinc-300 transition-all shadow-sm"
-                      >
-                        Inspect Sources ({activeContext.length})
-                      </button>
-                      <motion.button
-                        whileHover={{ scale: 1.03 }}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={handleGenerateAnswer}
-                        disabled={isTyping || activeContext.length === 0}
-                        className="px-4 py-2 rounded-2xl text-xs font-bold flex items-center gap-2 text-white shadow-lg transition-all disabled:opacity-50"
-                        style={{
-                          background: 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)',
-                          boxShadow: '0 4px 14px rgba(30,58,138,0.35)',
-                        }}
-                      >
-                        <Sparkles className="w-4 h-4" />
-                        <span>Generate Answer</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </motion.button>
-                    </div>
-                  )}
-                </div>
-              </motion.div>
-            )}
-
-            {isTyping && workflowState !== 'reviewing_sources' && (
-              <TypingIndicator
-                statusText={
-                  workflowState === 'generating_answer'
-                    ? 'Synthesizing response from confirmed research context...'
-                    : undefined
-                }
-              />
-            )}
+            {isTyping && progress && <AskProgress step={progress.step} detail={progress.detail} />}
             <div ref={messagesEndRef} />
-          </div>
-        )}
-
-        {/* Active context pill banner */}
-        {activeContext.length > 0 && workflowState !== 'reviewing_sources' && (
-          <div className="px-4 sm:px-8 pb-2 flex items-center justify-between">
-            <button
-              onClick={() => setIsContextOpen(!isContextOpen)}
-              className="flex items-center gap-2 text-xs px-3.5 py-1.5 rounded-xl transition-all hover:opacity-90 shadow-sm"
-              style={{
-                background: 'rgba(30,58,138,0.12)',
-                border: '1px solid rgba(30,58,138,0.25)',
-                color: '#1e3a8a',
-              }}
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span className="font-bold">{activeContext.length} Active Source{activeContext.length > 1 ? 's' : ''} in Context</span>
-              <span style={{ color: 'var(--text-muted)' }}>— active across all messages in session</span>
-            </button>
           </div>
         )}
 
@@ -1002,56 +530,38 @@ export default function ChatInterface() {
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`rounded-3xl overflow-hidden shadow-2xl transition-all ${
-              isDragging ? 'ring-2 ring-cyan-400 bg-cyan-950/20' : ''
-            }`}
-            style={{
-              background: 'var(--bg-elevated)',
-              border: isSmartSearchEnabled
-                ? '1px solid rgba(30,58,138,0.4)'
-                : '1px solid var(--border)',
-              boxShadow: isSmartSearchEnabled
-                ? '0 12px 40px rgba(0,0,0,0.4), 0 0 20px rgba(30,58,138,0.15)'
-                : '0 12px 40px rgba(0,0,0,0.4)',
-            }}
+            className={`rounded-3xl shadow-2xl transition-all ${isDragging ? 'ring-2 ring-cyan-400 bg-cyan-950/20' : ''}`}
+            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)', boxShadow: '0 12px 40px rgba(0,0,0,0.4)' }}
           >
-            {/* Top Toolbar Row: Search Mode + Smart Search Toggle */}
+            {/* Toolbar: internet switch, skills, sources */}
             <div className="flex items-center justify-between px-4 py-2.5 flex-wrap gap-2" style={{ borderBottom: '1px solid var(--border)' }}>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider flex-shrink-0 text-cyan-400">
-                    Mode
-                  </span>
-                  <SearchModeSelector />
-                </div>
-
-                <div className="h-4 w-[1px] bg-[var(--border)] mx-1" />
-
-                {/* Smart Search Checkbox / Toggle */}
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => setIsSmartSearchEnabled(!isSmartSearchEnabled)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold transition-all ${
-                    isSmartSearchEnabled
-                      ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-[0_0_14px_rgba(30,58,138,0.3)]'
-                      : 'bg-[var(--bg-base)] text-muted-foreground border border-[var(--border)] hover:text-[var(--text-primary)] hover:border-cyan-500/30'
+                  role="switch"
+                  aria-checked={enableInternetSources}
+                  onClick={() => setEnableInternetSources(!enableInternetSources)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold transition-all border ${
+                    enableInternetSources
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                      : 'bg-[var(--bg-base)] text-muted-foreground border-[var(--border)] hover:text-[var(--text-primary)]'
                   }`}
-                  title="Enable Smart Search: Uses LLM query formulation and Smart Finder document discovery before answering"
+                  title={enableInternetSources
+                    ? 'The AI may also search the internet when it helps'
+                    : 'Only your libraries are searched. Turn on to let the AI use the internet too'}
                 >
-                  <Sparkles className={`w-3.5 h-3.5 ${isSmartSearchEnabled ? 'text-cyan-400 animate-pulse' : 'text-muted-foreground'}`} />
-                  <span>Smart Search</span>
-                  {isSmartSearchEnabled ? (
-                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-                  ) : null}
+                  <Globe className="w-3.5 h-3.5" />
+                  <span>Internet: {enableInternetSources ? 'On' : 'Off'}</span>
                 </button>
+
+                <SkillsMenu onPick={applySkill} disabled={isTyping} />
               </div>
 
-              {/* Sources Drawer Toggle */}
               {activeContext.length > 0 && (
                 <button
                   onClick={() => setIsContextOpen(!isContextOpen)}
                   className="flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-xl transition-all hover:bg-[var(--bg-hover)] border border-cyan-500/20 bg-cyan-500/10 text-cyan-400"
-                  title="Toggle sources drawer"
+                  title="Show or hide the sources"
                 >
                   <Database className="w-3.5 h-3.5" />
                   <span className="text-[11px] font-bold">{activeContext.length} Sources</span>
@@ -1059,7 +569,7 @@ export default function ChatInterface() {
               )}
             </div>
 
-            {/* Attached Files Preview Chips */}
+            {/* Attached files */}
             {attachedFiles.length > 0 && (
               <div className="px-4 pt-2.5 flex flex-wrap gap-2">
                 {attachedFiles.map((f) => (
@@ -1074,13 +584,12 @@ export default function ChatInterface() {
                       <FileText className="w-4 h-4 text-cyan-400" />
                     )}
                     <span className="max-w-[150px] truncate font-medium">{f.name}</span>
-                    <span className="text-[10px] text-muted-foreground font-mono">
-                      {(f.size / 1024).toFixed(0)} KB
-                    </span>
+                    <span className="text-[10px] text-muted-foreground font-mono">{(f.size / 1024).toFixed(0)} KB</span>
                     <button
                       type="button"
                       onClick={() => removeAttachedFile(f.id)}
                       className="p-0.5 rounded-full hover:bg-red-500/20 hover:text-red-400 text-muted-foreground transition-colors ml-1"
+                      aria-label={`Remove ${f.name}`}
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -1091,20 +600,12 @@ export default function ChatInterface() {
 
             {/* Text input row */}
             <div className="flex items-end gap-2 px-4 py-3">
-              {/* File / Image Attachment Button */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="image/*,.pdf,.docx,.doc,.txt,.md"
-                onChange={handleFileSelect}
-                className="hidden"
-              />
+              <input ref={fileInputRef} type="file" multiple accept={ACCEPT} onChange={handleFileSelect} className="hidden" />
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:text-cyan-400 hover:bg-[var(--bg-hover)] transition-all flex-shrink-0"
-                title="Attach reference image or document (.pdf, .txt, .docx, images)"
+                title="Attach photos, documents, audio or video"
               >
                 <Paperclip className="w-4 h-4" />
               </button>
@@ -1114,61 +615,32 @@ export default function ChatInterface() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                disabled={isTyping || workflowState === 'extracting_query' || workflowState === 'searching_sources'}
-                placeholder={
-                  isSmartSearchEnabled
-                    ? 'Enter research question or topic (Smart Search will discover sources first)...'
-                    : 'Ask follow-up questions, request timelines, compare evidence, or analyze sources...'
-                }
+                disabled={isTyping}
+                placeholder="Ask anything about your files, or attach a photo, document or recording…"
                 rows={1}
                 className="flex-1 bg-transparent text-sm outline-none resize-none leading-relaxed placeholder:text-muted-foreground/50"
-                style={{
-                  color: 'var(--text-primary)',
-                  maxHeight: '120px',
-                  overflowY: 'auto',
-                }}
-                onInput={(e) => {
-                  const t = e.target as HTMLTextAreaElement;
-                  t.style.height = 'auto';
-                  t.style.height = Math.min(t.scrollHeight, 120) + 'px';
-                }}
+                style={{ color: 'var(--text-primary)', maxHeight: '160px', overflowY: 'auto' }}
+                onInput={resizeInput}
               />
 
-              {/* Submit Button */}
               <motion.button
                 onClick={() => handleSubmit()}
                 disabled={(!input.trim() && attachedFiles.length === 0) || isTyping}
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                className="h-10 px-3.5 rounded-2xl flex items-center justify-center gap-1.5 flex-shrink-0 shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                className="h-10 w-10 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 style={{
-                  background:
-                    input.trim() || attachedFiles.length > 0
-                      ? isSmartSearchEnabled
-                        ? 'linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%)'
-                        : 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)'
-                      : 'var(--bg-active)',
-                  boxShadow:
-                    input.trim() || attachedFiles.length > 0
-                      ? '0 4px 14px rgba(30,58,138,0.35)'
-                      : 'none',
+                  background: input.trim() || attachedFiles.length > 0
+                    ? 'linear-gradient(135deg, #1e3a8a 0%, #7b1e1e 100%)'
+                    : 'var(--bg-active)',
                 }}
-                title={isSmartSearchEnabled ? 'Run Smart Search' : 'Send message'}
+                title="Send"
+                aria-label="Send"
               >
-                {isTyping || workflowState === 'extracting_query' || workflowState === 'searching_sources' ? (
+                {isTyping ? (
                   <Loader2 className="w-4 h-4 text-white animate-spin" />
-                ) : isSmartSearchEnabled ? (
-                  <>
-                    <Sparkles className="w-4 h-4 text-white" />
-                    <span className="text-xs font-bold text-white hidden sm:inline">Search</span>
-                  </>
                 ) : (
-                  <Send
-                    className="w-4 h-4"
-                    style={{
-                      color: input.trim() || attachedFiles.length > 0 ? 'white' : 'var(--text-muted)',
-                    }}
-                  />
+                  <Send className="w-4 h-4" style={{ color: input.trim() || attachedFiles.length > 0 ? 'white' : 'var(--text-muted)' }} />
                 )}
               </motion.button>
             </div>
@@ -1176,17 +648,16 @@ export default function ChatInterface() {
         </div>
       </div>
 
-      {/* Sources Sidebar Drawer */}
+      {/* Sources sidebar */}
       <ContextPanel
         isOpen={isContextOpen}
         onToggle={() => setIsContextOpen(!isContextOpen)}
-        isReviewMode={workflowState === 'reviewing_sources'}
-        extractedInfo={extractedInfo}
-        onGenerateAnswer={handleGenerateAnswer}
-        isGeneratingAnswer={workflowState === 'generating_answer'}
+        ensureChat={ensureChat}
+        onRegenerate={() => runAsk('', { regenerate: true })}
+        canRegenerate={canRegenerate}
+        isBusy={isTyping}
       />
 
-      {/* Metadata Detail Modal */}
       <DocumentMetadataModal
         sourceId={inspectSourceId}
         initialTimestamp={inspectTimestamp}
@@ -1196,7 +667,18 @@ export default function ChatInterface() {
           setInspectTimestamp(undefined);
         }}
       />
+
+      {skillPrompt !== null && (
+        <SaveSkillDialog key={skillPrompt} open prompt={skillPrompt} onClose={() => setSkillPrompt(null)} />
+      )}
+      <ExportPdfDialog
+        key={(exportIds || []).join(',')}
+        open={exportIds !== null}
+        chatId={activeChatId}
+        messageIds={exportIds || []}
+        onClose={() => setExportIds(null)}
+        onDone={() => { if (selectionMode) setSelectionMode(false); }}
+      />
     </div>
   );
 }
-

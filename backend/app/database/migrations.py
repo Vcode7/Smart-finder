@@ -218,6 +218,35 @@ MIGRATIONS: List[str] = [
     "ALTER TABLE search_history ADD COLUMN sources TEXT NOT NULL DEFAULT ''",
     "CREATE INDEX IF NOT EXISTS idx_messages_chat ON chat_messages(chat_id)",
     "CREATE INDEX IF NOT EXISTS idx_context_chat ON chat_context(chat_id)",
+    # How an answer was made (plan, warnings, LLM usage), as JSON
+    "ALTER TABLE chat_messages ADD COLUMN meta_json TEXT",
+    # Files attached to a chat message: their extracted text, so follow-ups and regenerated
+    # answers read them again without a new upload (the file itself is not kept)
+    """CREATE TABLE IF NOT EXISTS chat_attachments (
+        id          TEXT PRIMARY KEY,
+        chat_id     TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        message_id  TEXT,
+        name        TEXT NOT NULL,
+        mime        TEXT,
+        kind        TEXT NOT NULL,
+        size        INTEGER NOT NULL DEFAULT 0,
+        text        TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_chat_attachments_chat ON chat_attachments(chat_id)",
+    # Saved prompts ("skills"), private to their owner
+    """CREATE TABLE IF NOT EXISTS chat_skills (
+        id           TEXT PRIMARY KEY,
+        user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name         TEXT NOT NULL,
+        description  TEXT NOT NULL DEFAULT '',
+        prompt       TEXT NOT NULL,
+        internet     INTEGER NOT NULL DEFAULT 0,
+        created_at   TEXT NOT NULL,
+        updated_at   TEXT NOT NULL,
+        last_used_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_chat_skills_user ON chat_skills(user_id)",
     # --- Repair tracking columns (added for audit remediation) ---
     # needs_reembed = 1: embedding was skipped (model unavailable at ingest time)
     # fts_synced    = 0: FTS5 insert failed — needs repair sweep

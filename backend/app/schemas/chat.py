@@ -12,6 +12,10 @@ class MessageCreate(BaseModel):
     message: str
     contextItems: Optional[List[Dict[str, Any]]] = []
 
+class ReportExport(BaseModel):
+    messageIds: List[str]
+    title: Optional[str] = None
+
 class MessageResponse(BaseModel):
     id: str
     chat_id: Optional[str] = None

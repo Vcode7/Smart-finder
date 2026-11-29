@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { User, Bot, Copy, Check, Sparkles, Calendar, Share2, Scale, Flag, Link2, BookOpen, Loader2, ExternalLink, FileText, Video as VideoIcon, Music, Globe, Image as ImageIcon, MessageSquare, Layers, X } from 'lucide-react';
+import { User, Bot, Copy, Check, Sparkles, Calendar, Share2, Scale, Flag, Link2, BookOpen, Loader2, ExternalLink, FileText, Video as VideoIcon, Music, Globe, Image as ImageIcon, MessageSquare, Layers, X, RefreshCw, FileDown, Bookmark, Paperclip, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import MarkdownMessage from './MarkdownMessage';
 import InteractiveTimelineView from '@/components/timeline/InteractiveTimelineView';
@@ -13,7 +13,7 @@ import SourceComparisonMatrix from '@/components/ai/SourceComparisonMatrix';
 import KeyEventsViewer, { type KeyEventItem } from '@/components/ai/KeyEventsViewer';
 import CrossSourceConnections, { type ConnectionItem } from '@/components/ai/CrossSourceConnections';
 import ResearchReportModal from '@/components/report/ResearchReportModal';
-import { useChatStore, ContextItem, Citation } from '@/store/chat';
+import { useChatStore, ContextItem, Citation, type MessageMeta } from '@/store/chat';
 import { apiErrorMessage } from '@/lib/utils/api';
 import type { TimelineEvent, KnowledgeGraph, ComparisonResult, ResearchReport } from '@/types/research';
 
@@ -24,14 +24,28 @@ export interface InteractiveMessageProps {
     content: string;
     createdAt?: string;
     citations?: Citation[];
+    meta?: MessageMeta;
   };
   onSendFollowup?: (question: string) => void;
   onOpenSourceModal?: (sourceId: string, timestamp?: number) => void;
+  /** Select mode: a checkbox picks this answer for the report PDF. */
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+  /** Only on the latest answer: answer the question again from the current sources. */
+  onRegenerate?: () => void;
+  onDownloadPdf?: () => void;
+  /** On questions: keep the prompt as a skill. */
+  onSaveSkill?: (prompt: string) => void;
+  busy?: boolean;
 }
 
 type ActiveActionType = 'none' | 'followup' | 'sources' | 'timeline' | 'graph' | 'events' | 'compare' | 'connections' | 'report';
 
-export default function InteractiveMessageItem({ msg, onSendFollowup, onOpenSourceModal }: InteractiveMessageProps) {
+export default function InteractiveMessageItem({
+  msg, onSendFollowup, onOpenSourceModal, selectable, selected, onToggleSelect, onRegenerate, onDownloadPdf,
+  onSaveSkill, busy,
+}: InteractiveMessageProps) {
   const isUser = msg.role === 'user';
   const { activeContext } = useChatStore();
 
@@ -182,8 +196,23 @@ export default function InteractiveMessageItem({ msg, onSendFollowup, onOpenSour
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', bounce: 0.2 }}
-      className={`flex gap-3 group ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+      className={`flex gap-3 group ${isUser ? 'flex-row-reverse' : 'flex-row'} ${
+        selectable && !isUser ? 'cursor-pointer' : ''
+      }`}
+      onClick={selectable && !isUser ? onToggleSelect : undefined}
     >
+      {selectable && !isUser && (
+        <span
+          role="checkbox"
+          aria-checked={Boolean(selected)}
+          aria-label="Include this answer in the report"
+          className={`self-start mt-3 w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0 border-2 transition-colors ${
+            selected ? 'bg-cyan-500 border-cyan-500' : 'border-zinc-500'
+          }`}
+        >
+          {selected && <Check className="w-3.5 h-3.5 text-white" />}
+        </span>
+      )}
       {/* Avatar */}
       <div
         className={`w-9 h-9 rounded-2xl flex-shrink-0 flex items-center justify-center shadow-md ${
@@ -212,16 +241,39 @@ export default function InteractiveMessageItem({ msg, onSendFollowup, onOpenSour
               ? 'linear-gradient(135deg, #7b1e1e 0%, #e8790c 100%)'
               : 'var(--bg-elevated)',
             color: isUser ? '#fff' : 'var(--text-primary)',
-            border: isUser ? 'none' : '1px solid var(--border)',
+            border: isUser ? 'none' : selected ? '1px solid rgba(34,211,238,0.7)' : '1px solid var(--border)',
             borderBottomRightRadius: isUser ? '4px' : '24px',
             borderBottomLeftRadius: isUser ? '24px' : '4px',
           }}
         >
           {isUser ? (
-            <p className="whitespace-pre-wrap">{msg.content}</p>
+            <div className="space-y-2">
+              <p className="whitespace-pre-wrap">{msg.content}</p>
+              {(msg.meta?.attachments?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {msg.meta?.attachments?.map((a, i) => (
+                    <span
+                      key={`${a.name}-${i}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] bg-white/15"
+                      title={`${a.kind}, ${(a.size / 1024).toFixed(0)} KB`}
+                    >
+                      <Paperclip className="w-3 h-3" />
+                      <span className="max-w-[160px] truncate">{a.name}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           ) : (
             <div className="space-y-3">
               <MarkdownMessage content={msg.content} />
+
+              {(msg.meta?.warnings?.length ?? 0) > 0 && (
+                <div className="flex items-start gap-1.5 text-[11px] leading-relaxed rounded-xl px-2.5 py-1.5 bg-amber-500/10 border border-amber-500/25 text-amber-500">
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                  <span>{msg.meta?.warnings?.join(' ')}</span>
+                </div>
+              )}
 
               {/* Citation badges: the sources this answer was generated from */}
               {messageCitations.length > 0 && (
@@ -279,10 +331,22 @@ export default function InteractiveMessageItem({ msg, onSendFollowup, onOpenSour
           )}
         </div>
 
+        {isUser && onSaveSkill && msg.content.trim() && (
+          <button
+            type="button"
+            onClick={() => onSaveSkill(msg.content)}
+            className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-amber-400 hover:bg-[var(--bg-elevated)] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+            title="Save this prompt as a skill to run it again later"
+          >
+            <Bookmark className="w-3 h-3" />
+            <span>Save as skill</span>
+          </button>
+        )}
+
         {/* ═══════════════════════════════════════════════════════════════
             RESEARCH INTERACTIVE ACTIONS TOOLBAR (FOR ASSISTANT)
            ═══════════════════════════════════════════════════════════════ */}
-        {!isUser && (
+        {!isUser && !selectable && (
           <div className="w-full space-y-3">
             {/* Action Buttons Row */}
             <div className="flex flex-wrap items-center gap-1.5 px-1 text-xs">
@@ -393,6 +457,33 @@ export default function InteractiveMessageItem({ msg, onSendFollowup, onOpenSour
                 <BookOpen className="w-3.5 h-3.5 text-indigo-400" />
                 <span>Create Report</span>
               </button>
+
+              {/* Download this answer as a report */}
+              {onDownloadPdf && (
+                <button
+                  type="button"
+                  onClick={onDownloadPdf}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all hover:bg-[var(--bg-elevated)] border border-transparent hover:border-[var(--border)] text-zinc-400 hover:text-zinc-200"
+                  title="Download this answer as a PDF report"
+                >
+                  <FileDown className="w-3.5 h-3.5 text-sky-400" />
+                  <span>PDF</span>
+                </button>
+              )}
+
+              {/* Answer again from the current sources */}
+              {onRegenerate && (
+                <button
+                  type="button"
+                  onClick={onRegenerate}
+                  disabled={busy}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all hover:bg-[var(--bg-elevated)] border border-transparent hover:border-[var(--border)] text-zinc-400 hover:text-zinc-200 disabled:opacity-50"
+                  title="Answer again from the current sources (no new search)"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Regenerate</span>
+                </button>
+              )}
 
               {/* Copy Message */}
               <button
